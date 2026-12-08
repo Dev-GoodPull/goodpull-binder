@@ -210,9 +210,10 @@ async function updateCatalogAndPrices() {
       if (changed) {
         try {
           const products = (await getJSON(`${BASE}/${cat.id}/${g.groupId}/products`)).results || [];
-          await upsert('products', products.filter(p => !isCodeCard(p)).map(p => toProduct(p, g.groupId)), 'product_id');
-          products.forEach(p => productIds.add(p.productId));
-          totalProducts += products.length;
+          const keep = products.filter(p => !isCodeCard(p));   // las cartas de código no se guardan
+          await upsert('products', keep.map(p => toProduct(p, g.groupId)), 'product_id');
+          keep.forEach(p => productIds.add(p.productId));     // solo precios de productos guardados
+          totalProducts += keep.length;
         } catch (e) {
           console.warn(`  Productos de ${g.name}: ${e.message}`);
         }
@@ -220,8 +221,14 @@ async function updateCatalogAndPrices() {
 
       const rows = await groupPrices(cat, g, productIds);
       if (rows.length) {
-        await upsert('prices', rows, 'product_id,sub_type');
-        totalPrices += rows.length;
+        try {
+          await upsert('prices', rows, 'product_id,sub_type');
+          totalPrices += rows.length;
+        } catch (e) {
+          // Un set con problemas no detiene la actualización de los demás
+          console.warn(`  Precios de ${g.name}: ${e.message}`);
+          report.failedSets.push(g.name);
+        }
       }
       if (i % 20 === 0) process.stdout.write(`  ${i + 1}/${groups.length} ${g.name}\n`);
       await sleep(120); // amable con el servidor
