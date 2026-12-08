@@ -1,0 +1,7 @@
+// Páginas públicas (binder.goodpull.cl): términos, privacidad, soporte, eliminar cuenta.
+// Compilación: node app/scripts/build-site.mjs · Despliegue: npx wrangler deploy --config wrangler.site.jsonc
+{
+  "name": "goodpull-binder-site",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./site" }
+}
