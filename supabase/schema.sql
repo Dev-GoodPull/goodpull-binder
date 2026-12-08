@@ -7,6 +7,14 @@
 create schema if not exists extensions;
 create extension if not exists pg_trgm with schema extensions;
 
+-- Permisos de la API. Los proyectos nuevos de Supabase (desde mayo 2026) ya no los dan solos:
+-- sin esto, la app y el actualizador reciben "permission denied for table".
+-- Las restricciones de más abajo (revoke) y RLS siguen limitando lo que cada rol puede hacer.
+grant usage on schema public to anon, authenticated, service_role;
+alter default privileges for role postgres in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role;
+alter default privileges for role postgres in schema public grant usage, select on sequences to anon, authenticated, service_role;
+alter default privileges for role postgres in schema public grant execute on functions to anon, authenticated, service_role;
+
 -- ---------------------------------------------------------------------
 -- 1. CATÁLOGO (público, lo llena el actualizador diario desde TCGplayer)
 -- ---------------------------------------------------------------------
@@ -496,6 +504,11 @@ begin
   if auth.uid() is null then raise exception 'No autenticado'; end if;
   delete from auth.users where id = auth.uid();   -- borra en cascada todos sus datos
 end $$;
+-- Si el archivo se vuelve a correr en un proyecto donde las tablas ya existían sin permisos,
+-- se los damos aquí; las restricciones que siguen vuelven a aplicarse después.
+grant select, insert, update, delete on all tables in schema public to anon, authenticated, service_role;
+grant usage, select on all sequences in schema public to anon, authenticated, service_role;
+grant execute on all functions in schema public to anon, authenticated, service_role;
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
 revoke all on function public.daily_snapshot() from public, anon, authenticated;
