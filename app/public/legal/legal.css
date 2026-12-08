@@ -1,0 +1,28 @@
+@font-face { font-family: Anton; src: url(fonts/anton.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: Archivo; src: url(fonts/archivo.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: Archivo; src: url(fonts/archivo-800.woff2) format('woff2'); font-weight: 800; font-display: swap; }
+:root { --bg: #F2ECE1; --ink: #121212; --muted: #4A453E; --orange: #FF5A1F; --accent-text: #C23E0C; --surface: #FFFFFF; --edge: #121212; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root { --bg: #121212; --ink: #F2ECE1; --muted: #B8B0A4; --accent-text: #FF7A45; --surface: #1C1A17; --edge: #F2ECE1; color-scheme: dark; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.65 Archivo, system-ui, sans-serif; }
+main { max-width: 720px; margin: 0 auto; padding-inline: 20px; padding-block: 32px 64px; }
+.top { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; }
+.wm { font: 400 1.6rem/1 Anton, Impact, sans-serif; transform: skewX(-8deg); display: inline-block; }
+.wm span { color: var(--orange); }
+h1 { font: 400 2.4rem/1.05 Anton, Impact, sans-serif; text-transform: uppercase; margin: 0 0 8px; }
+h2 { font: 400 1.3rem/1.2 Anton, Impact, sans-serif; text-transform: uppercase; margin: 32px 0 8px; letter-spacing: 0.01em; }
+p, li { max-width: 65ch; }
+.meta { color: var(--muted); font-size: 0.9rem; }
+.draft { background: #FFD23F; color: #121212; border: 2px solid #121212; border-radius: 12px; padding: 12px 14px; font-size: 0.92rem; }
+.box { background: var(--surface); border: 2px solid var(--edge); border-radius: 14px; padding: 4px 16px; }
+table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 20%, transparent); vertical-align: top; }
+.tw { overflow-x: auto; }
+a { color: var(--accent-text); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.top { display: inline-flex; position: relative; text-decoration: none; margin-bottom: 30px; }
+.top img { display: block; width: 200px; height: auto; }
+.tag { position: absolute; right: -6px; bottom: -12px; font: 400 0.95rem/1 Anton, Impact, sans-serif; letter-spacing: 0.06em; color: #121212; background: #FFD23F; border: 2px solid #121212; border-radius: 6px; padding: 4px 8px 3px; box-shadow: 2px 2px 0 #121212; transform: rotate(-4deg); }
+h3 { font-size: 1.02rem; margin: 22px 0 4px; }
+mark.todo { background: #FFD23F; color: #121212; padding: 0 4px; border-radius: 4px; }
+footer { margin-top: 48px; padding-top: 16px; border-top: 2px solid var(--edge); font-size: 0.88rem; color: var(--muted); }
+footer p { margin-top: 10px; }

@@ -1,0 +1,13 @@
+{
+  "name": "binder-updater",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "update": "node update-prices.mjs",
+    "update:full": "node update-prices.mjs --full",
+    "tcgmatch": "node import-tcgmatch.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.117.2"
+  }
+}

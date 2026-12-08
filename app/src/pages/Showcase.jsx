@@ -1,0 +1,239 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useStore } from '../lib/store.jsx';
+import { clp, subLabel } from '../lib/format.js';
+import { cardName, setTitle, variantLabel } from '../lib/catalog.js';
+import { CONFIG } from '../lib/config.js';
+import { CardFace } from '../components/CardFace.jsx';
+import SellSheet from '../components/SellSheet.jsx';
+import { Block, Chip, ChipRow, Empty, Sheet } from '../components/ui.jsx';
+import { friendlyError } from '../lib/legal.js';
+
+const PCTS = [100, 95, 90, 85, 80];
+const ROUNDS = [[0, 'Sin redondeo'], [100, '$100'], [500, '$500'], [1000, '$1.000']];
+const label = it => {
+  if (it.product.kind === 'sealed') return it.product.name;
+  const cn = cardName(it.product), vl = variantLabel(it.product);
+  return `${cn}${vl && !cn.toLowerCase().includes(vl.toLowerCase()) ? ` · ${vl}` : ''}`;
+};
+const meta = it => [it.product.custom ? 'Producto propio' : setTitle(it.product.set), it.product.number, ...(it.product.kind === 'card' ? [subLabel(it.sub_type), it.condition] : []), it.language].filter(Boolean).join(' · ');
+
+// Vitrina: las cartas que vendes o cambias (con tu precio) y las que buscas, para compartir en PDF
+export default function Showcase() {
+  const { items, showcase, showcasePrice, setShowcase, addToShowcase, seller, saveSeller, wishlist, priceOf, valueOf, isPro, limits, openPaywall, notify, requireAccount } = useStore();
+  const [picking, setPicking] = useState(false);
+  const [selling, setSelling] = useState(null);
+  const [withWants, setWithWants] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [contact, setContact] = useState(null); // edición del contacto
+
+  const offer = useMemo(() => showcase.map(it => ({ it, qty: Math.min(it.showcase_qty, it.quantity), price: showcasePrice(it) })), [showcase, showcasePrice]);
+  const wants = useMemo(() => wishlist.filter(w => w.product).map(w => ({ product: w.product, sub: w.sub_type, price: priceOf(w.product, w.sub_type).clp || 0 })), [wishlist, priceOf]);
+  const total = offer.reduce((a, o) => a + o.price * o.qty, 0);
+  const units = offer.reduce((a, o) => a + o.qty, 0);
+  const proOnly = fn => (...a) => (isPro ? fn(...a) : openPaywall('showcaseEdit'));
+
+  const exportPdf = async () => {
+    if (!offer.length && !(withWants && wants.length)) return notify('Agrega cartas a tu vitrina primero');
+    setBusy(true);
+    try {
+      const [{ renderShowcasePdf }, { shareFile }] = await Promise.all([import('../lib/showcasePdf.js'), import('../lib/share.js')]);
+      const blob = await renderShowcasePdf({
+        offer: offer.map(o => ({ product: o.it.product, sub: o.it.sub_type, qty: o.qty, price: o.price, condition: o.it.condition, language: o.it.language })),
+        wants: withWants ? wants : [],
+        seller: isPro ? { alias: seller.seller_alias, instagram: seller.seller_instagram, whatsapp: seller.seller_whatsapp } : null,
+        pro: isPro, url: CONFIG.social?.downloadUrl || 'https://binder.goodpull.cl',
+      });
+      const day = new Date().toISOString().slice(0, 10);
+      await shareFile(`vitrina-goodpull-${day}.pdf`, blob, { title: 'Mi vitrina', text: 'Mis cartas en venta y cambio · GoodPull Binder @goodpull.cl' });
+    } catch (e) { if (e?.name !== 'AbortError') notify('No se pudo crear el PDF'); }
+    setBusy(false);
+  };
+
+  const savePrice = async (it, raw) => {
+    const v = raw === '' ? null : Math.min(1e9, Number(raw));
+    if ((it.showcase_price_clp ?? null) === v) return;
+    try { await setShowcase(it, it.showcase_qty, v); notify(v == null ? 'Vuelve al precio de referencia' : `Precio: ${clp(v)}`); }
+    catch (e) { notify(friendlyError(e.message)); }
+  };
+
+  return (
+    <>
+      <div className="value-strip">
+        <div><span className="k">En vitrina</span><span className="v">{units}</span></div>
+        <div><span className="k">Total</span><span className="v">{clp(total)}</span></div>
+        <div><span className="k">Busco</span><span className="v">{wants.length}</span></div>
+      </div>
+      <div className="row gap wrap">
+        <button className="btn" onClick={() => requireAccount() && setPicking(true)}>+ Agregar cartas</button>
+        <button className="btn ghost" disabled={busy} onClick={exportPdf}>{busy ? 'Creando PDF…' : 'Exportar PDF'}</button>
+      </div>
+      {!isPro && (
+        <p className="muted small">Plan gratis: {showcase.length} de {limits.showcase} cartas, con precio de referencia. <button className="link" onClick={() => openPaywall('showcaseEdit')}>Con Pro: ilimitada, tus precios y tu contacto</button></p>
+      )}
+
+      <div className="blocks">
+        <Block title="Precios" summary={isPro ? `${seller.showcase_pct}%${seller.showcase_round ? ` · redondeo ${clp(seller.showcase_round)}` : ''}` : <span className="pro-pill small-pill">PRO</span>}>
+          <p className="muted small">Cada carta parte con el precio de referencia. Ajústalo para todas de una vez; las que edites a mano mantienen tu precio.</p>
+          <ChipRow label="Porcentaje de la referencia">
+            {PCTS.map(p => <Chip key={p} on={isPro && Number(seller.showcase_pct) === p} onClick={proOnly(() => saveSeller({ showcase_pct: p }))}>{p}%</Chip>)}
+          </ChipRow>
+          <ChipRow label="Redondeo">
+            {ROUNDS.map(([v, l]) => <Chip key={v} on={isPro && Number(seller.showcase_round) === v} onClick={proOnly(() => saveSeller({ showcase_round: v }))}>{l}</Chip>)}
+          </ChipRow>
+        </Block>
+        <Block title="Tu contacto en el PDF" summary={isPro ? (seller.seller_alias || 'Opcional') : <span className="pro-pill small-pill">PRO</span>}>
+          <p className="muted small">Opcional. Sale arriba del PDF para que te escriban. Nunca se muestra el correo de tu cuenta.</p>
+          {contact ? (
+            <form className="form-grid" onSubmit={async e => {
+              e.preventDefault();
+              const ig = contact.seller_instagram.replace(/^@/, '').trim(), wa = contact.seller_whatsapp.trim();
+              if (ig && !/^[A-Za-z0-9._]{1,30}$/.test(ig)) return notify('Revisa tu usuario de Instagram');
+              if (wa && !/^\+?[0-9 ]{6,20}$/.test(wa)) return notify('Revisa tu WhatsApp (solo números, ej: +56 9 1234 5678)');
+              try { await saveSeller({ seller_alias: contact.seller_alias.trim().slice(0, 40) || null, seller_instagram: ig || null, seller_whatsapp: wa || null }); setContact(null); notify('Contacto guardado'); }
+              catch (er) { notify(friendlyError(er.message)); }
+            }}>
+              <label className="span2">Nombre o alias
+                <input id="sc-alias" maxLength={40} placeholder="Ej: Edu TCG" value={contact.seller_alias} onChange={e => setContact({ ...contact, seller_alias: e.target.value })} />
+              </label>
+              <label>Instagram
+                <input id="sc-ig" maxLength={31} placeholder="@usuario" value={contact.seller_instagram} onChange={e => setContact({ ...contact, seller_instagram: e.target.value })} />
+              </label>
+              <label>WhatsApp
+                <input id="sc-wa" inputMode="tel" maxLength={20} placeholder="+56 9 1234 5678" value={contact.seller_whatsapp} onChange={e => setContact({ ...contact, seller_whatsapp: e.target.value })} />
+              </label>
+              <button className="btn span2" type="submit">Guardar contacto</button>
+            </form>
+          ) : (
+            <>
+              {isPro && (seller.seller_alias || seller.seller_instagram || seller.seller_whatsapp) && (
+                <p className="small">{[seller.seller_alias, seller.seller_instagram && '@' + seller.seller_instagram, seller.seller_whatsapp].filter(Boolean).join(' · ')}</p>
+              )}
+              <button className="btn small ghost" onClick={proOnly(() => setContact({ seller_alias: seller.seller_alias || '', seller_instagram: seller.seller_instagram || '', seller_whatsapp: seller.seller_whatsapp || '' }))}>Editar contacto</button>
+            </>
+          )}
+        </Block>
+      </div>
+
+      <section>
+        <div className="sec-head"><h2>Vendo / cambio</h2><span className="muted small">{showcase.length}</span></div>
+        {offer.length === 0 ? (
+          <Empty title="Tu vitrina está vacía" action={<button className="btn" onClick={() => requireAccount() && setPicking(true)}>+ Agregar cartas</button>}>
+            Elige las cartas que quieres vender o cambiar. Puedes partir con tus repetidas.
+          </Empty>
+        ) : (
+          <ul className="showcase-list">
+            {offer.map(({ it, qty, price }) => (
+              <li key={it.id} className="showcase-row">
+                <CardFace product={it.product} size="xs" subType={it.sub_type} />
+                <div className="showcase-main">
+                  <strong>{label(it)}</strong>
+                  <span className="muted small">{meta(it)}</span>
+                  <div className="row gap wrap">
+                    {it.quantity > 1 && (
+                      <div className="stepper small-stepper" aria-label="Copias en vitrina">
+                        <button type="button" disabled={qty <= 1} onClick={() => setShowcase(it, qty - 1)} aria-label="Una copia menos">−</button>
+                        <span className="mono">{qty}</span>
+                        <button type="button" disabled={qty >= it.quantity} onClick={() => setShowcase(it, qty + 1)} aria-label="Una copia más">+</button>
+                      </div>
+                    )}
+                    {isPro ? (
+                      <label className="inline-price">Precio
+                        <input key={it.showcase_price_clp ?? 'ref'} id={'scp-' + it.id} inputMode="numeric" placeholder={String(price)}
+                          defaultValue={it.showcase_price_clp ?? ''} onBlur={e => savePrice(it, e.target.value.replace(/\D/g, ''))}
+                          onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} />
+                      </label>
+                    ) : (
+                      <button className="price-lock" onClick={() => openPaywall('showcaseEdit')} aria-label="Poner tu precio (Pro)">
+                        <span className="mono">{clp(price)}</span><span className="pro-pill small-pill">PRO</span>
+                      </button>
+                    )}
+                  </div>
+                  {isPro && <span className="muted small">Mercado {clp(valueOf(it))}{it.showcase_price_clp == null ? ' · usando tu ajuste' : ''}</span>}
+                </div>
+                <div className="showcase-actions">
+                  <button className="btn small" onClick={() => setSelling({ item: it, quantity: qty, price })}>Vendí</button>
+                  <button className="icon-btn" aria-label={`Quitar ${label(it)} de la vitrina`} onClick={async () => { await setShowcase(it, 0); notify('Quitada de la vitrina'); }}>✕</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section>
+        <div className="sec-head"><h2>Busco</h2><Link className="link small" to="/mi?tab=deseos">Editar deseos</Link></div>
+        {wants.length === 0 ? <p className="muted small">Tus deseos aparecen aquí y en el PDF, con su precio de referencia. Agrégalos con el ♥ en la ficha de cada carta.</p> : (
+          <>
+            <div className="top-strip">
+              {wants.slice(0, 12).map(w => (
+                <div key={w.product.product_id + w.sub} className="top-card">
+                  <CardFace product={w.product} size="sm" subType={w.sub} owned={false} />
+                  <span className="top-name">{cardName(w.product)}</span>
+                  <span className="mono small">{clp(w.price)}</span>
+                </div>
+              ))}
+            </div>
+            <label className="check"><input id="sc-wants" type="checkbox" checked={withWants} onChange={e => setWithWants(e.target.checked)} /><span>Incluir <strong>Busco</strong> en el PDF ({wants.length})</span></label>
+          </>
+        )}
+      </section>
+
+      {picking && <Picker items={items} onClose={() => setPicking(false)} add={addToShowcase} valueOf={valueOf} notify={notify} />}
+      {selling && <SellSheet preset={[selling]} extra={{ fromShowcase: true }} onClose={() => setSelling(null)} />}
+    </>
+  );
+}
+
+// Elegir varias cartas de tu colección para la vitrina (con atajo para las repetidas)
+function Picker({ items, onClose, add, valueOf, notify }) {
+  const [q, setQ] = useState('');
+  const [sel, setSel] = useState(() => new Set());
+  const [busy, setBusy] = useState(false);
+  const avail = useMemo(() => items.filter(it => it.quantity > 0 && it.product && !(it.showcase_qty > 0) && it.sealed_status !== 'abierto'), [items]);
+  const dupes = avail.filter(it => it.product.kind === 'card' && it.quantity > 1);
+  const list = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return avail.filter(it => !s || label(it).toLowerCase().includes(s) || setTitle(it.product.set).toLowerCase().includes(s) || String(it.product.number || '').includes(s))
+      .sort((a, b) => valueOf(b) - valueOf(a)).slice(0, 80);
+  }, [avail, q, valueOf]);
+  const toggle = id => setSel(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const run = async (chosen, qtyOf) => {
+    setBusy(true);
+    try { const n = await add(chosen, qtyOf); if (n) notify(`${n} ${n === 1 ? 'carta agregada' : 'cartas agregadas'} a tu vitrina`); onClose(); }
+    catch (e) { notify(friendlyError(e.message)); }
+    setBusy(false);
+  };
+  return (
+    <Sheet open onClose={onClose} title="Agregar a la vitrina">
+      {dupes.length > 0 && (
+        <button className="reminder soft dupes-btn" disabled={busy} onClick={() => run(dupes, it => it.quantity - 1)}>
+          <span className="reminder-ico" aria-hidden="true">×2</span>
+          <span><strong>Agregar mis repetidas ({dupes.length})</strong><span className="small">Ofrece las copias que te sobran y te quedas con una de cada una.</span></span>
+        </button>
+      )}
+      <input id="sc-search" className="search" type="search" placeholder="Busca entre tus cartas y sellados" value={q} onChange={e => setQ(e.target.value)} />
+      {list.length === 0 ? <p className="muted">{avail.length ? 'No encontramos eso en tu colección.' : 'Todas tus cartas ya están en la vitrina, o aún no tienes cartas.'}</p> : (
+        <ul className="result-list">
+          {list.map(it => {
+            const on = sel.has(it.id);
+            return (
+              <li key={it.id}>
+                <button className={'result pickable' + (on ? ' on' : '')} aria-pressed={on} onClick={() => toggle(it.id)}>
+                  <CardFace product={it.product} size="xs" subType={it.sub_type} />
+                  <span className="result-main"><span className="result-name">{label(it)}</span><span className="muted small">{meta(it)} · tienes {it.quantity}</span></span>
+                  <span className="result-price"><span className="mono small">{clp(valueOf(it))}</span><span className={'pick-dot' + (on ? ' on' : '')} aria-hidden="true">{on ? '✓' : '+'}</span></span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="sheet-cta">
+        <button className="btn pw-cta" disabled={!sel.size || busy} onClick={() => run(avail.filter(it => sel.has(it.id)))}>
+          {sel.size ? `Agregar ${sel.size} a la vitrina` : 'Elige cartas'}
+        </button>
+      </div>
+    </Sheet>
+  );
+}

@@ -1,0 +1,53 @@
+{
+  "_ayuda": "ÚNICO archivo para tus datos de negocio. Completa lo que esté vacío y vuelve a compilar (npm run build / npm run cap:sync). Lo usan la app, las páginas legales y la guía de tiendas. Las claves secretas NO van aquí (van en .env, GitHub Secrets y Supabase Secrets).",
+
+  "app": {
+    "name": "GoodPull Binder",
+    "shortName": "Binder",
+    "id": "com.goodpull.binder",
+    "proName": "GoodPull Binder Pro"
+  },
+
+  "_ayuda_web": "Dominio donde quedan las páginas legales, soporte y eliminación de cuenta (ej. binder.goodpull.cl). Vacío = se usa la dirección temporal de Cloudflare Pages.",
+  "domain": "binder.goodpull.cl",
+  "supportEmail": "soporte@goodpull.cl",
+
+  "_ayuda_legal": "Titular que aparece en Términos y Privacidad. Mientras esté vacío, las páginas muestran el texto entre corchetes para completar.",
+  "legal": {
+    "holder": "GoodPull SpA",
+    "rut": "78.526.737-0",
+    "address": "San Bernardo",
+    "city": "Chile",
+    "_ayuda_region": "Región donde creaste el proyecto de Supabase (recomendada: São Paulo, la más cercana a Chile).",
+    "dataRegion": "São Paulo, Brasil",
+    "privacyEmail": "legal@goodpull.cl",
+    "lastUpdated": "21 de noviembre de 2026"
+  },
+
+  "_ayuda_planes": "Límites del plan gratis. Si los cambias, cámbialos también en Supabase → Table Editor → app_settings (free_purchases, free_sales, free_scans_trial, free_showcase). El escáner es de Pro: el plan gratis tiene scansTrial escaneos de prueba en total (no se renuevan).",
+  "plans": {
+    "free": { "purchases": 10, "sales": 10, "scansTrial": 3, "showcase": 10 },
+    "prices": { "monthly": 2990, "yearly": 24990, "trialDays": 7, "currency": "CLP" }
+  },
+
+  "drops": {
+    "maxPushPerWeek": 3,
+    "_ayuda": "Texto de la notificación cuando abres un drop en la web de sobres. {titulo} se reemplaza por el nombre del drop.",
+    "pushTitle": "¡Nuevo drop GoodPull disponible!",
+    "pushBody": "{titulo} ya está abierto. Revisa las novedades."
+  },
+
+  "_ayuda_social": "Redes que aparecen en Cuenta → Síguenos. En iPhone se muestra webIos (soporte y legal, sin tienda: regla de Apple); en Android, webAndroid.",
+  "social": {
+    "instagram": "goodpull.cl",
+    "webIos": "binder.goodpull.cl",
+    "webAndroid": "goodpull.cl",
+    "_ayuda_descarga": "El QR del PDF de la vitrina apunta aquí. Cuando la app esté publicada, esta página debe llevar a App Store y Google Play.",
+    "downloadUrl": "https://binder.goodpull.cl"
+  },
+
+  "stores": {
+    "countries": "Chile y Latinoamérica",
+    "category": "Utilidades"
+  }
+}

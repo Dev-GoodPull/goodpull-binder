@@ -1,0 +1,9 @@
+node_modules
+dist
+.env
+ios
+android
+public/ocr
+dist-test
+test-results
+playwright-report

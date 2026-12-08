@@ -1,0 +1,13 @@
+node_modules
+.env
+.env.*
+!.env.example
+dist
+app/public/ocr
+app/ios
+app/android
+*.log
+.DS_Store
+
+# Sitio generado (Cloudflare Pages lo genera con: node app/scripts/build-site.mjs)
+site/

@@ -1,0 +1,40 @@
+# Actualiza cada semana los nombres oficiales en español (fuente: TCGdex, base pública en GitHub).
+# Si hay nombres nuevos (ej. salió una expansión), guarda el archivo en el repositorio;
+# la tarea diaria de precios los aplica en la app al día siguiente.
+name: Nombres en español
+
+on:
+  schedule:
+    - cron: '30 12 * * 1'   # lunes 9:30 hora Chile aprox.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  es-names:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Descargar TCGdex
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/tcgdex/cards-database.git /tmp/tcgdex
+          cd /tmp/tcgdex && git sparse-checkout set --no-cone '/data/*'
+      - name: Generar nombres
+        working-directory: updater
+        run: node build-es-names.mjs /tmp/tcgdex/data
+      - name: Guardar si cambió
+        run: |
+          if ! git diff --quiet -- updater/data/es-names.json; then
+            git config user.name "goodpull-bot"
+            git config user.email "bot@users.noreply.github.com"
+            git add updater/data/es-names.json
+            git commit -m "Nombres en español actualizados"
+            git push
+          else
+            echo "Sin cambios"
+          fi

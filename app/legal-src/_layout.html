@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{pageTitle}} · {{appName}}</title>
+<meta name="description" content="{{appName}}: tu colección de cartas TCG, lo que tienes, lo que te falta y cuánto vale hoy.">
+<meta property="og:title" content="{{appName}}">
+<meta property="og:image" content="{{siteUrl}}brand/og-image.png">
+<link rel="icon" href="{{root}}icons/favicon-32.png">
+<link rel="stylesheet" href="{{assets}}legal.css">
+</head>
+<body>
+<main>
+  <a class="top" href="{{home}}" aria-label="{{appName}}">
+    <picture><source srcset="{{root}}brand/logo-dark.webp" media="(prefers-color-scheme: dark)"><img src="{{root}}brand/logo.webp" alt="GoodPull" width="200" height="73"></picture>
+    <span class="tag">BINDER</span>
+  </a>
+  {{draft}}
+  {{content}}
+  <footer>
+    <a href="terminos.html">Términos</a> · <a href="privacidad.html">Privacidad</a> · <a href="soporte.html">Soporte</a> · <a href="eliminar-cuenta.html">Eliminar cuenta</a>
+    <p>{{appName}} es una app independiente. No está afiliada, patrocinada ni aprobada por The Pokémon Company, Nintendo, Creatures, GAME FREAK ni TCGplayer.</p>
+  </footer>
+</main>
+</body>
+</html>

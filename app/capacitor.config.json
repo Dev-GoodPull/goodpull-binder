@@ -1,0 +1,38 @@
+{
+  "appId": "com.goodpull.binder",
+  "appName": "GoodPull Binder",
+  "webDir": "dist",
+  "backgroundColor": "#F2ECE1",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#F2ECE1"
+  },
+  "android": {
+    "backgroundColor": "#F2ECE1"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 800,
+      "backgroundColor": "#F2ECE1",
+      "showSpinner": false
+    },
+    "FirebaseMessaging": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    }
+  },
+  "experimental": {
+    "ios": {
+      "spm": {
+        "packageOptions": {
+          "@capacitor-firebase/messaging": {
+            "symlink": true
+          }
+        }
+      }
+    }
+  }
+}
