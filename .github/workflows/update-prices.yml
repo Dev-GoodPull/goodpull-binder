@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - run: npm install
       - run: npm run update
         env:
@@ -53,5 +53,5 @@ jobs:
           if [ -n "$TELEGRAM_BOT_TOKEN" ]; then
             curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
               -d chat_id="${TELEGRAM_CHAT_ID}" \
-              -d text="❌ La tarea diaria de GoodPull Binder falló. Revisa GitHub → Actions. La app sigue con los precios de ayer." > /dev/null
+              -d text="📱 Binder · ❌ La tarea diaria de GoodPull Binder falló. Revisa GitHub → Actions. La app sigue con los precios de ayer." > /dev/null
           fi
