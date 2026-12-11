@@ -1,0 +1,33 @@
+# Diagnóstico: muestra los últimos errores que reportó la app (sin datos personales: sin correo ni id de usuario).
+name: Diagnóstico de errores
+
+on:
+  workflow_dispatch:
+
+jobs:
+  errors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: updater
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --silent
+      - name: Últimos errores de la app
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          node --input-type=module -e '
+            import { createClient } from "@supabase/supabase-js";
+            const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+            const { data, error } = await db.from("app_errors").select("created_at, app_version, place, message").order("created_at", { ascending: false }).limit(40);
+            if (error) { console.error(error.message); process.exit(1); }
+            for (const e of data) console.log(e.created_at, "|", e.app_version, "|", e.place, "|", e.message);
+            const { count } = await db.from("collection_items").select("id", { count: "exact", head: true });
+            console.log("Cartas guardadas en total:", count);
+          '
