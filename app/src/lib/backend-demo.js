@@ -105,7 +105,7 @@ export function createDemoBackend() {
     async signIn() { setSignedOut(false); authListeners.forEach(f => f(DEMO_USER, 'SIGNED_IN')); },
     async signUp() { return { needsCode: true }; },
     async verifyCode(email, code, type) {
-      if (!/^\d{6}$/.test(String(code))) throw new Error('Token has expired or is invalid');
+      if (!/^\d{6,10}$/.test(String(code))) throw new Error('Token has expired or is invalid');
       setSignedOut(false); authListeners.forEach(f => f(DEMO_USER, type === 'recovery' ? 'PASSWORD_RECOVERY' : 'SIGNED_IN'));
     },
     async resendCode() {},

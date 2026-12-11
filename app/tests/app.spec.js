@@ -118,7 +118,7 @@ test('explorar sin cuenta: se puede mirar, y para guardar pide cuenta', async ({
   await expect(page.getByRole('dialog', { name: 'Crea tu cuenta' })).toBeVisible();
 });
 
-test('crear cuenta pide el código de 6 dígitos del correo', async ({ page }) => {
+test('crear cuenta pide el código del correo (Supabase manda 6 a 10 dígitos)', async ({ page }) => {
   await page.addInitScript(() => { try { localStorage.setItem('gp-onboarded', '1'); localStorage.setItem('goodpull-demo-signed-out', '1'); } catch {} });
   await page.goto('./');
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
@@ -127,7 +127,7 @@ test('crear cuenta pide el código de 6 dígitos del correo', async ({ page }) =
   await page.locator('#lg-accept').check();
   await page.getByRole('button', { name: 'Crear cuenta' }).first().click();
   await expect(page.locator('#lg-code')).toBeVisible();
-  await page.locator('#lg-code').fill('123456');
+  await page.locator('#lg-code').fill('12345678');
   await page.getByRole('button', { name: 'Confirmar código' }).click();
   await expect(page.locator('.hero-value')).toBeVisible();
 });

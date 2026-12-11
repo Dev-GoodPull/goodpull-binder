@@ -42,10 +42,10 @@ export default function Login() {
       if (mode === 'in') await backend.signIn(email.trim(), password, captcha);
       else if (mode === 'up') {
         const r = await backend.signUp(email.trim(), password, captcha);
-        if (r.needsCode) askCode('signup', `Te enviamos un código de 6 dígitos a ${email.trim()}. Escríbelo aquí para activar tu cuenta.`);
+        if (r.needsCode) askCode('signup', `Te enviamos un código a ${email.trim()}. Escríbelo aquí para activar tu cuenta.`);
       } else if (mode === 'reset') {
         await backend.resetPassword(email.trim(), captcha);
-        askCode('recovery', 'Si el correo tiene una cuenta, te llegará un código de 6 dígitos. Escríbelo aquí para crear una nueva contraseña.');
+        askCode('recovery', 'Si el correo tiene una cuenta, te llegará un código. Escríbelo aquí para crear una nueva contraseña.');
       } else {
         if (codeFor === 'recovery') setRecovery(true);
         await backend.verifyCode(email.trim(), code, codeFor);
@@ -86,9 +86,9 @@ export default function Login() {
             </label>
           )}
           {mode === 'code' && (
-            <label className="span2">Código de 6 dígitos
-              <input id="lg-code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required
-                className="code-input" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+            <label className="span2">Código del correo
+              <input id="lg-code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6,10}" minLength={6} maxLength={10} required
+                className="code-input" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 10))} />
             </label>
           )}
           {mode === 'up' && (

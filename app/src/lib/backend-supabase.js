@@ -67,7 +67,7 @@ export function createSupabaseBackend(url, key) {
     demo: false,
     ready: () => cat.ready(),
 
-    // ---- Cuenta (los correos traen un código de 6 dígitos: no dependen de links ni de un dominio) ----
+    // ---- Cuenta (los correos traen un código numérico (6 a 10 dígitos, según Supabase): no dependen de links ni de un dominio) ----
     async currentUser() { const { data } = await sb.auth.getSession(); uidCache = data.session?.user?.id || null; return data.session?.user ?? null; },
     onAuth(cb) {
       const { data } = sb.auth.onAuthStateChange((e, s) => { uidCache = s?.user?.id || null; cb(s?.user ?? null, e); });
