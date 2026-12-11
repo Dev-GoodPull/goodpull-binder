@@ -170,10 +170,11 @@ async function updateCatalogAndPrices() {
 
   // Ids de productos que ya existen (para guardar solo precios de productos conocidos)
   const productIds = new Set();
+  const groupsWithProducts = new Set(); // sets que ya tienen sus cartas guardadas
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await db.from('products').select('product_id').order('product_id').range(from, from + 999);
+    const { data, error } = await db.from('products').select('product_id, group_id').order('product_id').range(from, from + 999);
     if (error) throw error;
-    data.forEach(p => productIds.add(p.product_id));
+    data.forEach(p => { productIds.add(p.product_id); groupsWithProducts.add(p.group_id); });
     if (data.length < 1000) break;
   }
 
@@ -204,7 +205,8 @@ async function updateCatalogAndPrices() {
     }
 
     for (const [i, g] of groups.entries()) {
-      const changed = !g.fromDb && (args.full || !known.has(g.groupId) ||
+      // Un set sin cartas guardadas siempre se vuelve a descargar (ej. si una ejecución anterior se cortó a medias)
+      const changed = !g.fromDb && (args.full || !known.has(g.groupId) || !groupsWithProducts.has(g.groupId) ||
         (g.modifiedOn && new Date(g.modifiedOn) > new Date(known.get(g.groupId) || 0)));
 
       if (changed) {

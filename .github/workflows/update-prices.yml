@@ -5,6 +5,11 @@ on:
   schedule:
     - cron: '45 21 * * *'   # 18:45 hora Chile aprox. (TCGplayer publica ~20:00 UTC)
   workflow_dispatch:         # botón "Run workflow" para correrlo a mano
+    inputs:
+      full:
+        description: 'Volver a descargar todo el catálogo (más lento)'
+        type: boolean
+        default: false
 
 jobs:
   update:
@@ -21,7 +26,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install
-      - run: npm run update
+      - run: npm run update -- ${{ inputs.full && '--full' || '' }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
