@@ -1,0 +1,42 @@
+# Diagnóstico: copia los archivos públicos del catálogo a la rama "catalog-snapshot"
+# para revisar en la versión demo exactamente lo mismo que ve la app (no contiene datos de usuarios).
+name: Copia del catálogo
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Descargar catálogo público
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+        run: |
+          mkdir -p snap && cd snap
+          node -e '
+            const base = process.env.SUPABASE_URL.replace(/\/$/, "") + "/storage/v1/object/public/catalog/";
+            const fs = require("fs");
+            (async () => {
+              const get = async f => { const r = await fetch(base + f); if (!r.ok) throw new Error(f + " " + r.status); const t = await r.text(); fs.writeFileSync(f, t); return t; };
+              const index = JSON.parse(await get("index.json"));
+              await get("search.json");
+              const chunks = [...new Set(index.sets.map(s => s.chunk))];
+              for (const c of chunks) await get(c + ".json");
+              console.log("sets", index.sets.length, "archivos", chunks.length + 2, "asOf", index.asOf);
+            })().catch(e => { console.error(e); process.exit(1); });
+          '
+      - name: Guardar en la rama catalog-snapshot
+        working-directory: snap
+        run: |
+          git init -q -b catalog-snapshot
+          git config user.name "GoodPull Binder"; git config user.email "dev@goodpull.cl"
+          git add -A && git commit -q -m "Copia del catálogo $(date -u +%F)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" catalog-snapshot
