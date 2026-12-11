@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from '../lib/store.jsx';
 import { cardNumber, clp } from '../lib/format.js';
-import { getOcr, nameScore, parseNumber, prepare, readName, readNumber } from '../lib/ocr.js';
+import { getOcr, nameScore, parseNumber, prepare, readName, readNumberSmart } from '../lib/ocr.js';
 import { CardFace } from './CardFace.jsx';
 import { cardName, cardVariants, groupCards, setTitle } from '../lib/catalog.js';
 import { friendlyError } from '../lib/legal.js';
@@ -42,13 +42,16 @@ export default function Scanner() {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('Este navegador no permite usar la cámara aquí.');
         const s = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false,
         });
         if (!alive) { s.getTracks().forEach(t => t.stop()); return; }
         streamRef.current = s;
         const v = videoRef.current; v.srcObject = s; await v.play();
-        const caps = s.getVideoTracks()[0]?.getCapabilities?.() || {};
+        const track = s.getVideoTracks()[0];
+        const caps = track?.getCapabilities?.() || {};
         if (caps.torch) setTorch(false);
+        // Enfoque automático continuo (si el teléfono lo permite): el número es muy chico y necesita estar nítido
+        if (caps.focusMode?.includes?.('continuous')) track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
         setCamera('on');
       } catch (e) {
         if (!alive) return;
@@ -122,17 +125,24 @@ export default function Scanner() {
       try {
         const ns = nameSeenRef.current;
         if (nbox && tickRef.current++ % 2 === 1) {
-          const { name } = await readName(prepare(v, cropOf(v, nbox)));
+          const { name } = await readName(prepare(v, cropOf(v, nbox), { binary: tickRef.current % 4 === 3 }));
           if (name) { ns.count = name === ns.name ? ns.count + 1 : 1; ns.name = name; }
           if (ns.name && ns.count >= 2 && ns.noNumber >= 4) { ns.count = 0; ns.noNumber = 0; await found(null, ns.name); }
         } else {
-          const { parsed, text } = await readNumber(prepare(v, cropOf(v, box)));
+          const { parsed, text } = await readNumberSmart(v, cropOf(v, box), tickRef.current);
           setSeen([ns.name, text.replace(/\s+/g, '')].filter(Boolean).join(' · '));
           const ig = ignoreRef.current;
           if (parsed && parsed.raw === ig.raw && Date.now() < ig.until) { busyRef.current = false; return; }
           if (parsed) {
             ns.noNumber = 0;
-            if (lastRef.current === parsed.raw) { lastRef.current = null; await found(parsed, ns.name); }
+            // Se acepta al tiro si ese número existe en el catálogo; si no, hay que leerlo igual dos veces.
+            // Un número leído sin "/" (suposición) necesita además el nombre o dos lecturas iguales.
+            const hits = await backend.findByNumber(parsed.n, parsed.total, scope === 'set' ? groupId : null);
+            const twice = lastRef.current === parsed.raw;
+            const ok = parsed.guessed
+              ? hits.length > 0 && (twice || (ns.name && hits.some(p => nameScore(ns.name, p.name) > 0)))
+              : hits.length > 0 || twice;
+            if (ok) { lastRef.current = null; await found(parsed, ns.name); }
             else lastRef.current = parsed.raw;
           } else ns.noNumber++;
         }
@@ -140,7 +150,7 @@ export default function Scanner() {
       busyRef.current = false;
     }, 450);
     return () => clearInterval(t);
-  }, [camera, ocrReady, paused, found]);
+  }, [camera, ocrReady, paused, found, backend, scope, groupId]);
 
   // Foto (sin cámara en vivo): busca el número en franjas de la parte baja de la carta
   const fromPhoto = async file => {
@@ -156,14 +166,23 @@ export default function Scanner() {
       }
       tries.push(null); // imagen completa (por si la foto ya es solo el número)
       let parsed = null, name = null;
-      for (const c of tries) {
-        const r = await readNumber(prepare(img, c ? { ...c, h: Math.min(c.h, H - c.y) } : null));
-        if (r.parsed) { parsed = r.parsed; break; }
+      // Nombre: franja de arriba a la izquierda (ayuda a confirmar el número)
+      nameLoop: for (const top of [0.035, 0.05, 0.02]) {
+        for (const binary of [false, true]) {
+          const r = await readName(prepare(img, { x: W * 0.06, y: H * top, w: W * 0.62, h: H * 0.06 }, { binary })).catch(() => ({}));
+          if (r.name) { name = r.name; break nameLoop; }
+        }
       }
-      // Nombre: franja de arriba a la izquierda
-      for (const top of [0.035, 0.05, 0.02]) {
-        const r = await readName(prepare(img, { x: W * 0.06, y: H * top, w: W * 0.62, h: H * 0.06 })).catch(() => ({}));
-        if (r.name) { name = r.name; break; }
+      const guesses = new Map();
+      for (const c of tries) {
+        const r = await readNumberSmart(img, c ? { ...c, h: Math.min(c.h, H - c.y) } : null, 0, 5);
+        if (!r.parsed) continue;
+        if (!r.parsed.guessed) { parsed = r.parsed; break; }
+        // Número leído sin "/": vale si existe y coincide con el nombre, o si sale igual en dos franjas
+        const hits = await backend.findByNumber(r.parsed.n, r.parsed.total, null);
+        if (!hits.length) continue;
+        const seenTimes = (guesses.get(r.parsed.raw) || 0) + 1; guesses.set(r.parsed.raw, seenTimes);
+        if (seenTimes >= 2 || (name && hits.some(p => nameScore(name, p.name) > 0))) { parsed = r.parsed; break; }
       }
       URL.revokeObjectURL(url);
       if (!parsed && !name) { setSeen(''); notify('No pude leer la carta en la foto. Sácala de frente y con buena luz, o escribe el número.'); return; }
@@ -245,7 +264,7 @@ export default function Scanner() {
           <>
             <p className="scan-hint">
               {camera === 'on'
-                ? (ocrReady ? 'Pon la carta dentro del marco: leemos su nombre (arriba) y su número (abajo).' : 'Preparando el lector…')
+                ? (ocrReady ? 'Pon la carta dentro del marco, de frente y sin reflejos. Acércala hasta que llene el marco: leemos su nombre y su número.' : 'Preparando el lector…')
                 : 'Toma una foto de la carta de frente, o escribe su número o nombre.'}
             </p>
             {seen && <p className="scan-seen mono" aria-live="polite">Leyendo: {seen}</p>}
