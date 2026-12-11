@@ -83,7 +83,9 @@ export default function Scanner() {
     // Las versiones de una misma carta (Poké Ball, Master Ball…) se juntan
     let cards = groupCards(matches);
     if (name && cards.length > 1) {
-      const scored = cards.map(c => ({ c, s: nameScore(name, c.base.name) })).sort((a, b) => b.s - a.s);
+      // Mejor nombre primero; a igual nombre, las colecciones más nuevas (lo más probable al escanear)
+      const pub = c => String(c.base.set?.published_on || '');
+      const scored = cards.map(c => ({ c, s: nameScore(name, c.base.name) })).sort((a, b) => b.s - a.s || pub(b.c).localeCompare(pub(a.c)));
       if (scored[0].s > 0) {
         const top = scored.filter(x => x.s === scored[0].s).map(x => x.c);
         cards = [...top, ...scored.filter(x => x.s !== scored[0].s).map(x => x.c)];
@@ -185,10 +187,10 @@ export default function Scanner() {
         if (seenTimes >= 2 || (name && hits.some(p => nameScore(name, p.name) > 0))) { parsed = r.parsed; break; }
       }
       URL.revokeObjectURL(url);
-      if (!parsed && !name) { setSeen(''); notify('No pude leer la carta en la foto. Sácala de frente y con buena luz, o escribe el número.'); return; }
+      if (!parsed && !name) { setSeen(''); setPaused(false); notify('No pude leer la carta en la foto. Sácala de frente, cerca y con buena luz, o escribe el número.'); return; }
       setSeen([name, parsed?.raw].filter(Boolean).join(' · '));
       await found(parsed, name);
-    } catch { setSeen(''); notify('No se pudo leer la foto'); }
+    } catch { setSeen(''); setPaused(false); notify('No se pudo leer la foto'); }
   };
 
   const searchManual = async e => {
@@ -268,6 +270,14 @@ export default function Scanner() {
                 : 'Toma una foto de la carta de frente, o escribe su número o nombre.'}
             </p>
             {seen && <p className="scan-seen mono" aria-live="polite">Leyendo: {seen}</p>}
+            {camera === 'on' && (
+              // La foto sale con toda la resolución de la cámara (mucho más nítida que el video): lee mejor el número chico
+              <label className="btn scan-photo-btn">
+                📷 Sacar foto nítida
+                <input id="scan-photo-live" type="file" accept="image/*" capture="environment" hidden
+                  onChange={e => { setPaused(true); fromPhoto(e.target.files?.[0]).finally(() => { e.target.value = ''; }); }} />
+              </label>
+            )}
             <form className="scan-manual" onSubmit={searchManual}>
               <input id="scan-manual" placeholder="O escribe: 025/131 o Pikachu" value={manual} onChange={e => setManual(e.target.value)} />
               <button className="btn" type="submit">Buscar</button>

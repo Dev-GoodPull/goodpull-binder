@@ -25,8 +25,8 @@ export const SOCIAL = {
 };
 
 // Traduce errores técnicos a mensajes claros (y no expone detalles internos)
-export function friendlyError(message = '') {
-  const m = String(message);
+export function friendlyError(message) {
+  const m = String(message ?? '');
   if (/invalid login/i.test(m)) return 'Correo o contraseña incorrectos.';
   if (/email not confirmed/i.test(m)) return 'Confirma tu correo antes de entrar. Revisa tu bandeja (y spam).';
   if (/already registered|already been registered/i.test(m)) return 'Ya existe una cuenta con ese correo. Inicia sesión o recupera tu contraseña.';

@@ -99,8 +99,8 @@ export function eraFor(date) {
 }
 
 // Rareza → clase de color
-export function rarityTone(r = '') {
-  const x = r.toLowerCase();
+export function rarityTone(r) {
+  const x = String(r || '').toLowerCase(); // algunas cartas no traen rareza (null)
   if (/hyper|secret|gold|mega hyper|futuristic/.test(x)) return 'gold';
   if (/special illustration|sir/.test(x)) return 'sir';
   if (/illustration|art rare|character/.test(x)) return 'ir';
