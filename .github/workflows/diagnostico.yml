@@ -57,4 +57,8 @@ jobs:
               console.log(r.product_id, r.products?.name, r.products?.number, "grupo", r.products?.group_id, r.showcase_qty > 0 ? "[vitrina]" : "", st.join(" "));
             }
           '
+      - name: CORS de las fotos (para el PDF)
+        run: |
+          for u in https://tcgplayer-cdn.tcgplayer.com/product/684380_400w.jpg https://tcgplayer-cdn.tcgplayer.com/product/684380_200w.jpg https://assets.tcgdex.net/en/me/me03/098/low.webp; do
+            echo "== $u"; curl -sI -H "Origin: https://goodpull-binder-prueba.edu2612stgo.workers.dev" "$u" | grep -i -E "^HTTP|access-control|content-type" ; done
 
