@@ -128,6 +128,13 @@ alter table public.profiles add column if not exists showcase_pct integer not nu
 alter table public.profiles add column if not exists showcase_round integer not null default 0 check (showcase_round in (0, 100, 500, 1000, 5000));
 -- Vitrina, "Busco": cuánto pagas por las cartas que buscas, como % de la referencia (Pro)
 alter table public.profiles add column if not exists want_pct integer not null default 100 check (want_pct between 10 and 300);
+-- Vitrina pública (link para compartir): apagada por defecto. El nombre del link es único (ej. binder.goodpull.cl/v/edutcg).
+-- showcase_snapshot: lo que muestra la página (cartas, precios, fotos), lo escribe la app al cambiar la vitrina.
+alter table public.profiles add column if not exists showcase_public boolean not null default false;
+alter table public.profiles add column if not exists showcase_slug text check (showcase_slug ~ '^[a-z0-9][a-z0-9_-]{2,29}$');
+alter table public.profiles add column if not exists showcase_snapshot jsonb check (showcase_snapshot is null or octet_length(showcase_snapshot::text) < 300000);
+alter table public.profiles add column if not exists showcase_updated_at timestamptz;
+create unique index if not exists profiles_showcase_slug on public.profiles (lower(showcase_slug));
 
 create table if not exists public.purchases (
   id          uuid primary key default gen_random_uuid(),
@@ -522,7 +529,7 @@ revoke all on function public.refresh_set_stats() from public, anon, authenticat
 -- Nunca puede crearlo, borrarlo ni tocar su plan (el perfil lo crea el trigger; el plan, el sistema de pagos).
 revoke all on public.profiles from anon, authenticated;
 grant select on public.profiles to authenticated;
-grant update (display_name, currency, price_source, notify_price, notify_drops, seller_alias, seller_instagram, seller_whatsapp, showcase_pct, showcase_round, want_pct) on public.profiles to authenticated;
+grant update (display_name, currency, price_source, notify_price, notify_drops, seller_alias, seller_instagram, seller_whatsapp, showcase_pct, showcase_round, want_pct, showcase_public, showcase_slug, showcase_snapshot, showcase_updated_at) on public.profiles to authenticated;
 
 -- Tablas de sistema: nadie escribe desde la app (el actualizador usa la service key)
 revoke insert, update, delete, truncate on public.sets, public.products, public.prices, public.prices_cl,
@@ -712,6 +719,49 @@ begin
 end $$;
 revoke all on function public.register_scan(boolean) from public, anon;
 grant execute on function public.register_scan(boolean) to authenticated;
+
+-- Vitrina pública: reglas al guardar (plan gratis: máximo free_showcase cartas en la página;
+-- nombres de link reservados no se pueden usar)
+create or replace function public.enforce_public_showcase() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare lim integer;
+begin
+  if new.showcase_slug is not null then
+    new.showcase_slug := lower(new.showcase_slug);
+    if new.showcase_slug in ('admin', 'goodpull', 'binder', 'soporte', 'legal', 'api', 'img', 'v', 'www', 'app') then
+      raise exception 'Ese nombre de link está reservado';
+    end if;
+  end if;
+  if new.showcase_public and new.showcase_slug is null then
+    raise exception 'Elige un nombre para tu link antes de publicarlo';
+  end if;
+  if new.showcase_snapshot is distinct from old.showcase_snapshot and new.showcase_snapshot is not null then
+    if jsonb_typeof(new.showcase_snapshot) <> 'object' then raise exception 'Vitrina inválida'; end if;
+    lim := coalesce(public.setting('free_showcase'), 10);
+    if not public.user_is_pro(new.id)
+       and coalesce(jsonb_array_length(new.showcase_snapshot -> 'offer'), 0) > lim then
+      raise exception 'PLAN_LIMIT: La vitrina gratis muestra hasta % cartas', lim;
+    end if;
+  end if;
+  return new;
+end $$;
+revoke all on function public.enforce_public_showcase() from public, anon, authenticated;
+drop trigger if exists public_showcase_rules on public.profiles;
+create trigger public_showcase_rules before update on public.profiles
+  for each row execute function public.enforce_public_showcase();
+
+-- Lo único que ve quien abre el link: la vitrina guardada y el contacto que el dueño eligió (nunca su correo).
+create or replace function public.public_showcase(slug text)
+returns table (alias text, instagram text, whatsapp text, snapshot jsonb, updated_at timestamptz, pro boolean)
+language sql stable security definer set search_path = public as $$
+  select p.seller_alias, p.seller_instagram, p.seller_whatsapp, p.showcase_snapshot, p.showcase_updated_at,
+         public.user_is_pro(p.id)
+  from public.profiles p
+  where p.showcase_public and lower(p.showcase_slug) = lower(public_showcase.slug)
+  limit 1
+$$;
+revoke all on function public.public_showcase(text) from public;
+grant execute on function public.public_showcase(text) to anon, authenticated;
 
 -- PDF de la vitrina (contados en el servidor). El plan gratis puede crear free_pdfs_month por mes
 -- (se renuevan cada mes, llevan la marca y el QR de GoodPull); Pro, ilimitados (se cuentan solo para estadísticas).

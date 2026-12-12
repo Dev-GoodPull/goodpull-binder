@@ -142,6 +142,11 @@ export function createSupabaseBackend(url, key) {
     async setWishTarget(productId, subType, target) {
       check(await sb.from('wishlist').update({ target_price_clp: target, alerted_at: null }).eq('product_id', productId).eq('sub_type', subType));
     },
+    // Vitrina pública: guarda lo que muestra la página del link (cartas, precios)
+    async saveShowcaseSnapshot(snapshot) {
+      const { data: { user } } = await sb.auth.getUser();
+      check(await sb.from('profiles').update({ showcase_snapshot: snapshot, showcase_updated_at: new Date().toISOString() }).eq('id', user.id));
+    },
     // Vitrina, "Busco": lo que pagas por esta carta (Pro). null = vuelve a la referencia
     async setWantPrice(productId, subType, price) {
       check(await sb.from('wishlist').update({ offer_price_clp: price }).eq('product_id', productId).eq('sub_type', subType));
@@ -178,12 +183,12 @@ export function createSupabaseBackend(url, key) {
     },
     // Vitrina: contacto opcional para el PDF y ajuste general de precios
     async getSeller() {
-      const rows = check(await sb.from('profiles').select('seller_alias,seller_instagram,seller_whatsapp,showcase_pct,showcase_round,want_pct').limit(1));
+      const rows = check(await sb.from('profiles').select('seller_alias,seller_instagram,seller_whatsapp,showcase_pct,showcase_round,want_pct,showcase_public,showcase_slug').limit(1));
       return rows[0] || null;
     },
     async saveSeller(patch) {
       const id = await userId();
-      const keys = ['seller_alias', 'seller_instagram', 'seller_whatsapp', 'showcase_pct', 'showcase_round', 'want_pct'];
+      const keys = ['seller_alias', 'seller_instagram', 'seller_whatsapp', 'showcase_pct', 'showcase_round', 'want_pct', 'showcase_public', 'showcase_slug'];
       const row = Object.fromEntries(Object.entries(patch).filter(([k]) => keys.includes(k)));
       check(await sb.from('profiles').update(row).eq('id', id));
     },

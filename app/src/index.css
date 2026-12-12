@@ -882,3 +882,15 @@ label input, label select, label textarea { color: var(--ink); font-weight: 500;
 .crash p { max-width: 300px; margin: 0; }
 .scan-photo-btn { width: 100%; justify-content: center; }
 .pdf-box { display: grid; gap: 10px; padding: 14px; border: 2px solid var(--edge); border-radius: var(--radius); background: var(--surface); box-shadow: var(--hard-sm); }
+/* Vitrina: link y calculadora de cambio */
+.share-link { overflow-wrap: anywhere; margin: 0; }
+.trade-verdict { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; text-align: center; padding: 12px; border: 2px solid var(--edge); border-radius: var(--radius); background: var(--surface); box-shadow: var(--hard-sm); position: sticky; top: 0; z-index: 2; }
+.trade-verdict .k { display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.trade-verdict strong { font-size: 0.95rem; }
+.trade-verdict.pos { background: var(--spark); color: #121212; } .trade-verdict.pos .k { color: #3F3A33; }
+.trade-verdict.neg strong { color: var(--pos); } .trade-verdict.warn strong { color: var(--accent-text); }
+.trade-h { margin: 16px 0 8px; font-family: var(--f-display); text-transform: uppercase; font-weight: 400; }
+.trade-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.trade-list li { display: flex; gap: 10px; align-items: center; padding: 6px; border-radius: 10px; }
+.trade-list li.on { background: var(--surface); outline: 2px solid var(--edge); }
+.trade-main { display: grid; gap: 2px; flex: 1; min-width: 0; }

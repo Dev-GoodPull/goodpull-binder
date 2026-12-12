@@ -6,6 +6,8 @@ import { cardName, setTitle, variantLabel } from '../lib/catalog.js';
 import { CONFIG } from '../lib/config.js';
 import { CardFace } from '../components/CardFace.jsx';
 import SellSheet from '../components/SellSheet.jsx';
+import TradeCalc from '../components/TradeCalc.jsx';
+import { proxiedPhoto, publicBase, publicUrl, slugify } from '../lib/publicLink.js';
 import { Block, Chip, ChipRow, Empty, Segmented, Sheet } from '../components/ui.jsx';
 import { friendlyError } from '../lib/legal.js';
 
@@ -21,10 +23,12 @@ const meta = it => [it.product.custom ? 'Producto propio' : setTitle(it.product.
 
 // Vitrina: las cartas que vendes o cambias (con tu precio) y las que buscas, para compartir en PDF
 export default function Showcase() {
-  const { items, showcase, showcasePrice, setShowcase, addToShowcase, seller, saveSeller, wishlist, priceOf, valueOf, isPro, limits, openPaywall, notify, requireAccount, pdfStatus, pdfQuota, wantPrice, setWantPrice } = useStore();
+  const { items, showcase, showcasePrice, setShowcase, addToShowcase, seller, saveSeller, wishlist, priceOf, valueOf, isPro, limits, openPaywall, notify, requireAccount, pdfStatus, pdfQuota, wantPrice, setWantPrice, showcaseSnapshot, publishShowcase } = useStore();
   const [picking, setPicking] = useState(false);
   const [selling, setSelling] = useState(null);
   const [include, setInclude] = useState('both'); // qué va en el PDF: both · offer · wants
+  const [trading, setTrading] = useState(false);
+  const [slug, setSlug] = useState('');
   const [busy, setBusy] = useState(false);
   const [contact, setContact] = useState(null); // edición del contacto
 
@@ -61,13 +65,44 @@ export default function Showcase() {
         offer: pdfOffer.map(o => ({ product: o.it.product, sub: o.it.sub_type, qty: o.qty, price: o.price, condition: o.it.condition, language: o.it.language })),
         wants: pdfWants.map(x => ({ product: x.product, sub: x.sub, price: x.price, own: isPro && (x.w.offer_price_clp != null || Number(seller.want_pct) !== 100) })),
         seller: isPro ? { alias: seller.seller_alias, instagram: seller.seller_instagram, whatsapp: seller.seller_whatsapp } : null,
-        pro: isPro, url: CONFIG.social?.downloadUrl || 'https://binder.goodpull.cl',
+        pro: isPro, url: seller.showcase_public && seller.showcase_slug ? publicUrl(seller.showcase_slug) : (CONFIG.social?.downloadUrl || 'https://binder.goodpull.cl'),
       });
       if (!(await pdfQuota.consume())) return; // se cuenta recién cuando el PDF está listo
       const day = new Date().toISOString().slice(0, 10);
       await shareFile(`vitrina-goodpull-${day}.pdf`, blob, { title: 'Mi vitrina', text: 'Mis cartas en venta y cambio · GoodPull Binder @goodpull.cl' });
     } catch (e) { if (e?.name !== 'AbortError') notify('No se pudo crear el PDF'); }
     finally { setBusy(false); }
+  };
+
+  // Imagen para historia de Instagram con las cartas de la vitrina (o lo que buscas)
+  const exportStory = async () => {
+    const mode = include === 'wants' ? 'wants' : 'offer';
+    const cards = mode === 'wants' ? showcaseSnapshot.wants : showcaseSnapshot.offer;
+    if (!cards.length) return notify(mode === 'wants' ? 'Agrega cartas a tus deseos primero' : 'Agrega cartas a tu vitrina primero');
+    setBusy(true);
+    try {
+      const [{ showcaseStory }, { shareFile }] = await Promise.all([import('../lib/shareImage.js'), import('../lib/share.js')]);
+      const blob = await showcaseStory({
+        cards, mode, alias: seller.seller_alias || '', ownWants: showcaseSnapshot.ownWants, photoUrl: id => proxiedPhoto(id),
+        link: seller.showcase_public && seller.showcase_slug ? publicUrl(seller.showcase_slug) : '',
+      });
+      await shareFile(`vitrina-goodpull-${mode === 'wants' ? 'busco' : 'vendo'}.png`, blob, { title: 'Mi vitrina', text: 'GoodPull Binder · @goodpull.cl' });
+    } catch (e) { if (e?.name !== 'AbortError') notify('No se pudo crear la imagen'); }
+    finally { setBusy(false); }
+  };
+  // Link para compartir
+  const link = seller.showcase_slug ? publicUrl(seller.showcase_slug) : '';
+  const shareLink = async () => {
+    const text = `Mi vitrina de cartas Pokémon: ${link}`;
+    try {
+      if (navigator.share) { await navigator.share({ title: 'Mi vitrina · GoodPull Binder', text, url: link }); return; }
+      await navigator.clipboard.writeText(link); notify('Link copiado');
+    } catch (e) { if (e?.name !== 'AbortError') notify('Copia el link: ' + link); }
+  };
+  const copyLink = async () => { try { await navigator.clipboard.writeText(link); notify('Link copiado'); } catch { notify(link); } };
+  const activate = async () => {
+    const name = slug || seller.showcase_slug || slugify(seller.seller_alias);
+    if (await publishShowcase(true, name)) notify('Tu vitrina ya tiene link');
   };
 
   const savePrice = async (it, raw) => {
@@ -94,8 +129,37 @@ export default function Showcase() {
         <Segmented label="Qué va en el PDF" value={include} onChange={setInclude}
           options={[['both', 'Vendo y busco'], ['offer', 'Solo vendo'], ['wants', 'Solo busco']]} />
         <button className="btn pw-cta" disabled={busy} onClick={exportPdf}>{busy ? 'Creando PDF…' : 'Exportar PDF'}</button>
-        <p className="muted small">{include === 'both' ? 'Ideal para cambiar: muestra lo que ofreces y lo que buscas, cada una con su precio.' : include === 'offer' ? 'Solo las cartas que vendes o cambias.' : 'Solo las cartas que buscas, con lo que pagas por cada una.'}</p>
+        <button className="btn ghost" disabled={busy} onClick={exportStory}>Imagen para Instagram</button>
+        <p className="muted small">{include === 'both' ? 'Ideal para cambiar: muestra lo que ofreces y lo que buscas, cada una con su precio.' : include === 'offer' ? 'Solo las cartas que vendes o cambias.' : 'Solo las cartas que buscas, con lo que pagas por cada una.'} La imagen para Instagram es una historia con hasta 12 cartas{include === 'both' ? ' (las que vendes)' : ''}.</p>
       </div>
+
+      <div className="pdf-box">
+        <strong>Link de tu vitrina</strong>
+        {seller.showcase_public && link ? (
+          <>
+            <p className="mono small share-link">{link}</p>
+            <div className="row gap wrap">
+              <button className="btn pw-cta" onClick={shareLink}>Compartir link</button>
+              <button className="btn ghost" onClick={copyLink}>Copiar</button>
+              <a className="btn ghost" href={link} target="_blank" rel="noopener noreferrer">Ver página</a>
+              <button className="btn ghost" onClick={() => publishShowcase(false, seller.showcase_slug)}>Desactivar</button>
+            </div>
+            <p className="muted small">Se actualiza solo cuando cambias tu vitrina o tus precios. Muestra tus cartas, precios y el contacto que elegiste; nunca tu correo ni el resto de tu colección.</p>
+          </>
+        ) : (
+          <>
+            <p className="muted small">Una página con tus cartas y precios para pegar en tu bio de Instagram o en grupos de venta. Siempre al día, sin mandar un PDF nuevo.</p>
+            <label>Nombre del link
+              <input id="sc-slug" placeholder={slugify(seller.seller_alias) || 'ej. edutcg'} value={slug || seller.showcase_slug || ''}
+                onChange={e => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30))} />
+            </label>
+            <p className="mono small share-link">{publicBase().replace(/^https?:\/\//, '')}/v/{slug || seller.showcase_slug || slugify(seller.seller_alias) || 'tu-nombre'}</p>
+            <button className="btn" onClick={activate}>Activar link</button>
+          </>
+        )}
+      </div>
+
+      <button className="btn ghost" onClick={() => setTrading(true)}>⇄ Calculadora de cambio</button>
       {!isPro && (
         <p className="muted small">Plan gratis: {showcase.length} de {limits.showcase} cartas, con precio de referencia · PDF este mes: {Math.min(pdfStatus.used, pdfStatus.limit ?? limits.pdfsMonth)} de {pdfStatus.limit ?? limits.pdfsMonth}. <button className="link" onClick={() => openPaywall('showcaseEdit')}>Con Pro: ilimitada, PDF sin límite, tus precios y tu contacto</button></p>
       )}
@@ -221,6 +285,7 @@ export default function Showcase() {
         )}
       </section>
 
+      {trading && <TradeCalc onClose={() => setTrading(false)} />}
       {picking && <Picker items={items} onClose={() => setPicking(false)} add={addToShowcase} valueOf={valueOf} notify={notify} />}
       {selling && <SellSheet preset={[selling]} extra={{ fromShowcase: true }} onClose={() => setSelling(null)} />}
     </>

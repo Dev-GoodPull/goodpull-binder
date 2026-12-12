@@ -108,6 +108,12 @@ select pg_temp.debe_funcionar('Cambiar cuántas copias ofreces de una que ya est
 select pg_temp.debe_ser('No se ofrecen más copias de las que tienes', $$update collection_items set showcase_qty = 50 where notes = 'vitrina-2' returning showcase_qty::text$$, '3');
 select pg_temp.debe_ser('Al vender (bajar la cantidad) baja lo ofrecido', $$update collection_items set quantity = 1 where notes = 'vitrina-2' returning showcase_qty::text$$, '1');
 select pg_temp.debe_fallar('Precio propio en la vitrina es de Pro', $$update collection_items set showcase_price_clp = 5000 where notes = 'vitrina-1'$$);
+-- Vitrina pública
+select pg_temp.debe_fallar('Publicar la vitrina sin nombre de link', $$update profiles set showcase_public = true where id = auth.uid()$$);
+select pg_temp.debe_fallar('Nombre de link reservado', $$update profiles set showcase_slug = 'admin' where id = auth.uid()$$);
+select pg_temp.debe_fallar('Nombre de link con caracteres raros', $$update profiles set showcase_slug = 'a b<script>' where id = auth.uid()$$);
+select pg_temp.debe_funcionar('Publicar la vitrina con su link', $$update profiles set showcase_slug = 'Vende-Uno', showcase_public = true, showcase_snapshot = '{"offer":[{"id":10,"p":1000}],"wants":[]}', showcase_updated_at = now() where id = auth.uid()$$);
+select pg_temp.debe_fallar('Vitrina gratis con más de 10 cartas en el link', $$update profiles set showcase_snapshot = jsonb_build_object('offer', (select jsonb_agg(jsonb_build_object('id', g)) from generate_series(1, 11) g)) where id = auth.uid()$$);
 select pg_temp.debe_fallar('Lo que pagas en Busco (precio propio) es de Pro', $$insert into wishlist(product_id, sub_type, offer_price_clp) values (10, 'Holofoil', 3000)$$);
 select pg_temp.debe_funcionar('Agregar a Busco sin precio propio (plan gratis)', $$insert into wishlist(product_id, sub_type) values (10, 'Holofoil') on conflict do nothing$$);
 select pg_temp.debe_funcionar('Guardar el % que pagas en Busco', $$update profiles set want_pct = 80 where id = auth.uid()$$);
@@ -151,6 +157,9 @@ select pg_temp.debe_fallar('Anónimo lee colecciones', $$select * from collectio
 select pg_temp.debe_fallar('Anónimo lee novedades', $$select * from announcements$$);
 select pg_temp.debe_fallar('Anónimo registra escaneo', $$select * from register_scan()$$);
 select pg_temp.debe_fallar('Anónimo registra PDF', $$select * from register_pdf()$$);
+select pg_temp.debe_ser('Anónimo ve una vitrina pública por su link (sin correo)', $$select (snapshot -> 'offer' -> 0 ->> 'id') || '|' || coalesce(alias, '-') from public_showcase('vende-uno')$$, '10|Edu TCG');
+select pg_temp.debe_ser('Anónimo no ve vitrinas que no existen', $$select count(*)::text from public_showcase('no-existe')$$, '0');
+select pg_temp.debe_fallar('Anónimo lee perfiles directo', $$select showcase_snapshot from profiles limit 1$$);
 select pg_temp.debe_funcionar('Anónimo lee el catálogo', $$select * from sets$$);
 reset role;
 

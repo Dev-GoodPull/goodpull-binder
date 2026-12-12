@@ -223,3 +223,55 @@ export async function renderCollectionImage({ valueClp, cards, sealed, sets }) {
   footer(g);
   return toBlob(c);
 }
+
+// Vitrina para historia de Instagram (1080×1920): hasta 12 cartas con foto y precio, y el link o la app al pie.
+// cards: [{ id, n (nombre), p (precio), q (copias) }] · mode: 'offer' (vendo) | 'wants' (busco)
+export async function showcaseStory({ cards, mode = 'offer', alias = '', link = '', ownWants = false, photoUrl }) {
+  const HS = 1920;
+  const { c, g } = await setup(HS);
+  await header(g, 56, 440);
+  // título
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = C.ink;
+  const title = mode === 'wants' ? 'BUSCO' : 'VENDO / CAMBIO';
+  fitText(g, title, '400 {s}px Anton', 900, 120, 70);
+  g.fillText(title, W / 2, 400);
+  if (alias) { g.font = '800 40px Archivo'; g.fillStyle = C.mute; g.fillText(alias, W / 2, 452); }
+
+  // grilla 3×4
+  // el tamaño se ajusta a la cantidad para que nunca choque con el link de abajo
+  const list = cards.slice(0, 12), n = list.length;
+  const cols = n <= 4 ? 2 : n <= 9 ? 3 : 4, rows = Math.ceil(n / cols), gap = 28, top = 500;
+  const label = cols === 4 ? 78 : 112, avail = (HS - 250 - 90) - top;
+  let cw = (W - 80 - gap * (cols - 1)) / cols, ch = cw * 88 / 63;
+  if (rows * (ch + label) > avail) { ch = avail / rows - label; cw = ch * 63 / 88; }
+  const rowH = ch + label, left = (W - (cols * cw + (cols - 1) * gap)) / 2;
+  const imgs = await Promise.all(list.map(x => (photoUrl(x.id) ? loadCors(photoUrl(x.id)).catch(() => null) : null)));
+  list.forEach((x, i) => {
+    const col = i % cols, row = Math.floor(i / cols);
+    const X = left + col * (cw + gap), Y = top + row * rowH;
+    sticker(g, X, Y, cw, ch, C.paper, 16, 6);
+    if (imgs[i]) {
+      g.save(); round(g, X + 3, Y + 3, cw - 6, ch - 6, 13); g.clip(); g.drawImage(imgs[i], X + 3, Y + 3, cw - 6, ch - 6); g.restore();
+    } else {
+      g.fillStyle = C.ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+      fitText(g, x.n, '400 {s}px Anton', cw - 30, 40, 22); g.fillText(x.n, X + cw / 2, Y + ch / 2);
+    }
+    if (x.q > 1) { sticker(g, X + cw - 74, Y - 14, 70, 48, C.yellow, 12, 4); g.fillStyle = C.ink; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '400 30px Anton'; g.fillText(`×${x.q}`, X + cw - 39, Y + 10); }
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = C.ink;
+    const name = x.n.length > 26 ? x.n.slice(0, 25) + '…' : x.n;
+    const big = cols < 4;
+    fitText(g, name, '800 {s}px Archivo', cw, big ? 28 : 22, 16); g.fillText(name, X + cw / 2, Y + ch + (big ? 40 : 32));
+    const price = x.p > 0 ? (mode === 'wants' && ownWants ? 'PAGO ' : '') + clp(x.p) : 'A CONVENIR';
+    fitText(g, price, '400 {s}px Anton', cw, big ? 44 : 34, 22); g.fillStyle = mode === 'wants' ? C.ink : C.orange; g.fillText(price, X + cw / 2, Y + ch + (big ? 90 : 70));
+  });
+  const extra = cards.length - list.length;
+  // pie: link o descarga
+  const fy = HS - 250;
+  if (extra > 0) { g.textAlign = 'center'; g.fillStyle = C.ink; g.font = '800 36px Archivo'; g.fillText(`+${extra} ${extra === 1 ? 'carta más' : 'cartas más'} ${link ? 'en el link' : 'en mi vitrina'}`, W / 2, fy - 30); }
+  sticker(g, 60, fy, W - 120, 120, mode === 'wants' ? C.yellow : C.orange, 22, 8);
+  g.fillStyle = C.ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const lt = link ? link.replace(/^https?:\/\//, '') : 'Descarga GoodPull Binder gratis';
+  fitText(g, lt, '400 {s}px Anton', W - 180, 58, 30); g.fillText(lt, W / 2, fy + 60);
+  footer(g, HS);
+  return toBlob(c);
+}

@@ -5,5 +5,10 @@
   "name": "goodpull-binder-site",
   "main": "./worker/index.js",
   "compatibility_date": "2026-12-01",
+  // Datos públicos para la vitrina compartida (/v/…): la URL y la clave publicable de Supabase (la misma que va en la app)
+  "vars": {
+    "SUPABASE_URL": "https://waxbsyvzrqxksietvbor.supabase.co",
+    "SUPABASE_KEY": "sb_publishable_yQcHXHrHK2anIwfCYIRudg_bvptJbtw"
+  },
   "assets": { "directory": "./site", "binding": "ASSETS" }
 }

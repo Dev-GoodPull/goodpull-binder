@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { backend } from './backend.js';
-import { loadPref, priceClp, savePref, unitClp } from './format.js';
+import { loadPref, priceClp, savePref, subLabel, unitClp } from './format.js';
 import { friendlyError } from './legal.js';
-import { cardKey, setDisplayLang } from './catalog.js';
+import { cardKey, cardName, setDisplayLang, setTitle } from './catalog.js';
 import { reportError, setMonitoringUser, setErrorSink } from './monitoring.js';
 import { LIMITS } from './plans.js';
 import { enqueue, flushQueue, isNetworkError, isOffline, readQueue, tmpId } from './offline.js';
@@ -11,7 +11,7 @@ import { syncPushToken } from './push.js';
 const Ctx = createContext(null);
 export const useStore = () => useContext(Ctx);
 
-const SELLER_DEFAULT = { seller_alias: '', seller_instagram: '', seller_whatsapp: '', showcase_pct: 100, showcase_round: 0, want_pct: 100 };
+const SELLER_DEFAULT = { seller_alias: '', seller_instagram: '', seller_whatsapp: '', showcase_pct: 100, showcase_round: 0, want_pct: 100, showcase_public: false, showcase_slug: '' };
 
 export function StoreProvider({ children }) {
   const [user, setUser] = useState(undefined); // undefined = cargando · null = sin cuenta
@@ -486,6 +486,46 @@ export function StoreProvider({ children }) {
     const { product, hit, ...base } = item;
     return saveItem({ ...base, product, showcase_qty: Math.max(0, Math.min(qty, item.quantity)), ...(price !== undefined ? { showcase_price_clp: price } : {}) });
   }, [isPro, showcase, limits, saveItem, requireAccount]);
+  // Vitrina pública (link para compartir): lo que ve quien abre el link. Se arma aquí y se guarda en el servidor
+  // cada vez que cambia algo (cartas, cantidades, precios del día), solo si el link está activado.
+  const showcaseSnapshot = useMemo(() => {
+    const row = (p, sub) => ({ id: p.product_id, n: cardName(p), s: setTitle(p.set), num: p.number || '', sub: p.kind === 'card' ? subLabel(sub) : '' });
+    const offer = showcase.slice(0, isPro ? 500 : limits.showcase).map(it => ({
+      ...row(it.product, it.sub_type), q: Math.min(it.showcase_qty, it.quantity), p: showcasePrice(it), c: it.condition || '', l: it.language || '',
+    }));
+    const wants = wishlist.filter(w => w.product).slice(0, 500).map(w => ({ ...row(w.product, w.sub_type), p: wantPrice(w) }));
+    const ownWants = isPro && (wishlist.some(w => w.offer_price_clp != null) || Number(seller.want_pct || 100) !== 100);
+    return { v: 1, offer, wants, ownWants };
+  }, [showcase, wishlist, showcasePrice, wantPrice, isPro, limits, seller.want_pct]);
+  const lastSnapRef = useRef('');
+  useEffect(() => {
+    if (!user || !seller.showcase_public || !seller.showcase_slug) return;
+    const json = JSON.stringify(showcaseSnapshot);
+    if (json === lastSnapRef.current) return;
+    const t = setTimeout(() => {
+      backend.saveShowcaseSnapshot(showcaseSnapshot).then(() => { lastSnapRef.current = json; }).catch(e => {
+        if (/PLAN_LIMIT/.test(e.message)) setPaywall('showcase');
+      });
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [user, seller.showcase_public, seller.showcase_slug, showcaseSnapshot]);
+  // Activa o apaga el link. El nombre se guarda en minúsculas; si ya lo usa otra persona, avisa.
+  const publishShowcase = useCallback(async (on, slug) => {
+    if (!requireAccount('Crea tu cuenta gratis para compartir tu vitrina.')) return false;
+    const clean = String(slug || '').toLowerCase().trim();
+    if (on && !/^[a-z0-9][a-z0-9_-]{2,29}$/.test(clean)) { notify('El nombre del link debe tener de 3 a 30 letras, números, guion o guion bajo'); return false; }
+    try {
+      if (on) await backend.saveShowcaseSnapshot(showcaseSnapshot);
+      await backend.saveSeller({ showcase_slug: clean || null, showcase_public: !!on });
+      lastSnapRef.current = on ? JSON.stringify(showcaseSnapshot) : '';
+      setSellerState(x => ({ ...x, showcase_slug: clean, showcase_public: !!on }));
+      return true;
+    } catch (e) {
+      notify(/duplicate|unique/i.test(e.message) ? 'Ese nombre de link ya lo usa otra persona. Prueba otro.' : friendlyError(e.message));
+      return false;
+    }
+  }, [requireAccount, showcaseSnapshot, notify]);
+
   // Varias de una vez (respeta el límite del plan gratis). Devuelve cuántas quedaron en la vitrina.
   const addToShowcase = useCallback(async (list, qtyOf = it => 1) => {
     if (!requireAccount()) return 0;
@@ -547,7 +587,7 @@ export function StoreProvider({ children }) {
     showcase, showcasePrice, setShowcase, addToShowcase, seller, saveSeller, importItems, loading, error, toast, notify, reload,
     saveItem, deleteItem, adjust, plan, setPlan, isPro, limits, allow, paywall, setPaywall, openPaywall, refreshPlan,
     scanStatus, consumeScan, pdfStatus, pdfQuota, scanner, setScanner: openScanner, activePurchase, setActivePurchase, savePurchase, deletePurchase,
-    toggleWish, setWishTarget, wantPrice, setWantPrice, progressBySet, portfolio, pending,
+    toggleWish, setWishTarget, wantPrice, setWantPrice, showcaseSnapshot, publishShowcase, progressBySet, portfolio, pending,
     notifications, announcements, unread, markAllSeen, notifyPrefs, setNotifyPrefs,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

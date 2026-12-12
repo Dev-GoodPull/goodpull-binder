@@ -488,3 +488,29 @@ test('vitrina: agregar repetidas de una vez, lo que pago en Busco (Pro) y PDF "s
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportar PDF' }).click()]);
   expect(dl.suggestedFilename()).toMatch(/\.pdf$/);
 });
+
+test('vitrina: link público, imagen para Instagram y calculadora de cambio', async ({ page }) => {
+  await skipWelcome(page);
+  await page.goto('./#/mi?tab=vitrina');
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: /\+ Mis repetidas \((\d+)\)/ }).click();
+  await expect(page.locator('.showcase-row').first()).toBeVisible();
+  // link público
+  await page.locator('#sc-slug').fill('Edu TCG!');
+  await expect(page.locator('#sc-slug')).toHaveValue('edutcg');
+  await page.getByRole('button', { name: 'Activar link' }).click();
+  await expect(page.locator('.share-link')).toContainText('/v/edutcg');
+  await expect(page.getByRole('button', { name: 'Desactivar' })).toBeVisible();
+  // imagen de historia
+  const [img] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Imagen para Instagram' }).click()]);
+  expect(img.suggestedFilename()).toMatch(/\.png$/);
+  // calculadora de cambio
+  await page.getByRole('button', { name: /Calculadora de cambio/ }).click();
+  const sheet = page.getByRole('dialog').last();
+  await expect(sheet).toContainText('Doy');
+  await expect(sheet.locator('.trade-verdict')).toBeVisible();
+  // desactivar
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Desactivar' }).click();
+  await expect(page.getByRole('button', { name: 'Activar link' })).toBeVisible();
+});

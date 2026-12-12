@@ -2,6 +2,7 @@
 // Lleva foto de cada carta cuando el sitio de origen lo permite (si no, se dibuja la carta), precios en pesos,
 // el contacto opcional del vendedor (Pro) y el pie de GoodPull Binder con un QR para descargar la app.
 import { jsPDF } from 'jspdf';
+import { proxiedPhoto } from './publicLink.js';
 import QRCode from 'qrcode';
 import { cardName, dexImageUrl, setTitle, variantLabel } from './catalog.js';
 import { clp, subLabel } from './format.js';
@@ -29,16 +30,13 @@ function tone(p) {
   if (/uncommon/.test(r)) return TONES.unc;
   return TONES.com;
 }
-// Puente de fotos: en la web, el mismo sitio; en la app de celular, binder.goodpull.cl (VITE_IMG_PROXY)
-const IMG_PROXY = import.meta.env.VITE_IMG_PROXY || (typeof location !== 'undefined' && /^https?:$/.test(location.protocol) ? '/img/' : null);
 // Foto de la carta como JPEG (o una carta dibujada con sus datos si la foto no se puede usar)
 async function cardJpeg(p) {
   const W = 252, H = 352;
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   // TCGplayer no deja usar sus fotos en un PDF desde el navegador: se piden por nuestro puente (/img/…, con permiso CORS)
-  const id = /^\d+$/.test(String(p.product_id)) ? p.product_id : null;
-  const urls = [id && IMG_PROXY ? `${IMG_PROXY}${id}_400w.jpg` : null, dexImageUrl(p, 'low')].filter(Boolean);
+  const urls = [proxiedPhoto(p.product_id), dexImageUrl(p, 'low')].filter(Boolean);
   for (const u of urls) {
     try {
       const img = await loadImg(u, true);

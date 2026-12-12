@@ -183,6 +183,7 @@ export function createDemoBackend() {
       state.wishlist = state.wishlist.map(w => (w.product_id === pid && w.sub_type === sub ? { ...w, target_price_clp: target, alerted_at: null } : w));
       save();
     },
+    async saveShowcaseSnapshot(snapshot) { await ready(); state.showcaseSnapshot = snapshot; save(); },
     async setWantPrice(pid, sub, price) {
       await ready();
       if (price != null && (state.plan || 'free') !== 'pro') throw new Error('PLAN_LIMIT: Tu precio en Busco es parte de Pro');
