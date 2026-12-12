@@ -554,7 +554,7 @@ create table if not exists public.app_settings (
 );
 insert into public.app_settings(key, value) values
   ('free_purchases', 10), ('free_sales', 10), ('free_scans_trial', 3), ('free_showcase', 10),
-  ('drop_push_per_week', 3), ('db_limit_mb', 8192)
+  ('drop_push_per_week', 3), ('db_limit_mb', 8192), ('free_pdfs_month', 2)
 on conflict (key) do nothing;
 alter table public.app_settings enable row level security;
 do $$ begin create policy "ajustes lectura" on public.app_settings for select using (true);
@@ -692,6 +692,54 @@ begin
 end $$;
 revoke all on function public.register_scan(boolean) from public, anon;
 grant execute on function public.register_scan(boolean) to authenticated;
+
+-- PDF de la vitrina (contados en el servidor). El plan gratis puede crear free_pdfs_month por mes
+-- (se renuevan cada mes, llevan la marca y el QR de GoodPull); Pro, ilimitados (se cuentan solo para estadísticas).
+create table if not exists public.pdf_usage (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  month   date not null,
+  count   integer not null default 0,
+  primary key (user_id, month)
+);
+alter table public.pdf_usage enable row level security;
+do $$ begin create policy "propio" on public.pdf_usage for select using (user_id = auth.uid());
+exception when duplicate_object then null; end $$;
+revoke insert, update, delete, truncate on public.pdf_usage from anon, authenticated;
+revoke all on public.pdf_usage from anon;
+
+-- Registra un PDF creado. Devuelve si está permitido, cuántos lleva este mes y el límite (null = ilimitado, Pro).
+-- consumir = false solo consulta.
+create or replace function public.register_pdf(consumir boolean default true)
+returns table (allowed boolean, used integer, pdf_limit integer)
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); m date := date_trunc('month', now())::date; lim integer; n integer;
+begin
+  if uid is null then raise exception 'No autenticado'; end if;
+  select coalesce(count, 0) into n from public.pdf_usage where user_id = uid and month = m;
+  n := coalesce(n, 0);
+  if public.user_is_pro(uid) then
+    if consumir then
+      insert into public.pdf_usage as pu (user_id, month, count) values (uid, m, 1)
+      on conflict (user_id, month) do update set count = pu.count + 1;
+    end if;
+    return query select true, n + (case when consumir then 1 else 0 end), null::integer; return;
+  end if;
+  lim := coalesce(public.setting('free_pdfs_month'), 2);
+  if n >= lim then return query select false, n, lim; return; end if;
+  if consumir then
+    -- Atómico: solo suma si sigue bajo el límite
+    insert into public.pdf_usage as pu (user_id, month, count) values (uid, m, 1)
+    on conflict (user_id, month) do update set count = pu.count + 1 where pu.count < lim
+    returning pu.count into n;
+    if n is null then
+      select count into n from public.pdf_usage where user_id = uid and month = m;
+      return query select false, n, lim; return;
+    end if;
+  end if;
+  return query select true, n, lim;
+end $$;
+revoke all on function public.register_pdf(boolean) from public, anon;
+grant execute on function public.register_pdf(boolean) to authenticated;
 
 -- Notificaciones personales (alertas de precio). Las crea el sistema; el usuario solo las lee y marca como leídas.
 create table if not exists public.notifications (

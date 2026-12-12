@@ -24,9 +24,9 @@
     "lastUpdated": "21 de noviembre de 2026"
   },
 
-  "_ayuda_planes": "Límites del plan gratis. Si los cambias, cámbialos también en Supabase → Table Editor → app_settings (free_purchases, free_sales, free_scans_trial, free_showcase). El escáner es de Pro: el plan gratis tiene scansTrial escaneos de prueba en total (no se renuevan).",
+  "_ayuda_planes": "Límites del plan gratis. Si los cambias, cámbialos también en Supabase → Table Editor → app_settings (free_purchases, free_sales, free_scans_trial, free_showcase, free_pdfs_month). Los PDF de la vitrina del plan gratis (pdfsMonth) se renuevan cada mes. El escáner es de Pro: el plan gratis tiene scansTrial escaneos de prueba en total (no se renuevan).",
   "plans": {
-    "free": { "purchases": 10, "sales": 10, "scansTrial": 3, "showcase": 10 },
+    "free": { "purchases": 10, "sales": 10, "scansTrial": 3, "showcase": 10, "pdfsMonth": 2 },
     "prices": { "monthly": 2990, "yearly": 24990, "trialDays": 7, "currency": "CLP" }
   },
 

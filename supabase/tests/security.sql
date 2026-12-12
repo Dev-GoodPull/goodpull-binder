@@ -78,6 +78,15 @@ select pg_temp.debe_fallar('Escribir su contador de escaneos', $$update scan_usa
 select pg_temp.debe_ser('Contador sigue en 3', $$select count::text from scan_usage$$, '3');
 select pg_temp.debe_ser('La prueba no se renueva cada mes (fila única de prueba)', $$select month::text from scan_usage$$, '1970-01-01');
 
+-- PDF de la vitrina: el plan gratis puede crear 2 por mes, contados en el servidor
+select pg_temp.debe_ser('PDF 1 del mes (gratis)', $$select (allowed and used = 1 and pdf_limit = 2)::text from register_pdf()$$, 'true');
+select pg_temp.debe_ser('PDF 2 del mes (gratis)', $$select allowed::text from register_pdf()$$, 'true');
+select pg_temp.debe_ser('PDF 3 bloqueado (más PDF es de Pro)', $$select allowed::text from register_pdf()$$, 'false');
+select pg_temp.debe_ser('Consultar PDF no consume', $$select used::text from register_pdf(false)$$, '2');
+select pg_temp.debe_fallar('Borrarse el contador de PDF', $$delete from pdf_usage where user_id = auth.uid()$$);
+select pg_temp.debe_fallar('Escribir su contador de PDF', $$update pdf_usage set count = 0$$);
+select pg_temp.debe_ser('Contador de PDF sigue en 2 y es del mes actual', $$select (count = 2 and month = date_trunc('month', now())::date)::text from pdf_usage$$, 'true');
+
 -- Productos sellados: propios (sin catálogo), por decidir, abiertos
 select pg_temp.debe_funcionar('Agregar producto sellado propio (sin catálogo)', $$insert into collection_items(custom_name, quantity, price_paid_clp, sealed_status) values ('Caja misteriosa feria', 2, 15000, 'pendiente')$$);
 select pg_temp.debe_fallar('Registro sin producto ni nombre', $$insert into collection_items(quantity) values (1)$$);
@@ -124,6 +133,7 @@ select set_config('app.uid', 'bbbbbbbb-0000-0000-0000-000000000002', false);
 select pg_temp.debe_ser('B es Pro', $$select is_pro()::text$$, 'true');
 select pg_temp.debe_funcionar('Pro sin límite de compras', $$insert into purchases(total_clp) select 1 from generate_series(1, 20)$$);
 select pg_temp.debe_ser('Pro escanea sin límite', $$select (allowed and scan_limit is null)::text from register_scan()$$, 'true');
+select pg_temp.debe_ser('Pro crea PDF sin límite', $$select bool_and(allowed and pdf_limit is null)::text from (select (register_pdf()).* from generate_series(1, 5)) x$$, 'true');
 select pg_temp.debe_funcionar('Pro agrega deseo con precio objetivo', $$insert into wishlist(product_id, sub_type, target_price_clp) values (10, 'Normal', 5000)$$);
 select pg_temp.debe_funcionar('Pro: vitrina sin límite y con precio propio', $$insert into collection_items(product_id, quantity, showcase_qty, showcase_price_clp) select 10, 1, 1, 7000 from generate_series(1, 15)$$);
 reset role;
@@ -136,6 +146,7 @@ select pg_temp.debe_fallar('Anónimo lee perfiles', $$select * from profiles$$);
 select pg_temp.debe_fallar('Anónimo lee colecciones', $$select * from collection_items$$);
 select pg_temp.debe_fallar('Anónimo lee novedades', $$select * from announcements$$);
 select pg_temp.debe_fallar('Anónimo registra escaneo', $$select * from register_scan()$$);
+select pg_temp.debe_fallar('Anónimo registra PDF', $$select * from register_pdf()$$);
 select pg_temp.debe_funcionar('Anónimo lee el catálogo', $$select * from sets$$);
 reset role;
 

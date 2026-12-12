@@ -20,7 +20,7 @@ const meta = it => [it.product.custom ? 'Producto propio' : setTitle(it.product.
 
 // Vitrina: las cartas que vendes o cambias (con tu precio) y las que buscas, para compartir en PDF
 export default function Showcase() {
-  const { items, showcase, showcasePrice, setShowcase, addToShowcase, seller, saveSeller, wishlist, priceOf, valueOf, isPro, limits, openPaywall, notify, requireAccount } = useStore();
+  const { items, showcase, showcasePrice, setShowcase, addToShowcase, seller, saveSeller, wishlist, priceOf, valueOf, isPro, limits, openPaywall, notify, requireAccount, pdfStatus, pdfQuota } = useStore();
   const [picking, setPicking] = useState(false);
   const [selling, setSelling] = useState(null);
   const [withWants, setWithWants] = useState(true);
@@ -37,6 +37,7 @@ export default function Showcase() {
     if (!offer.length && !(withWants && wants.length)) return notify('Agrega cartas a tu vitrina primero');
     setBusy(true);
     try {
+      if (!(await pdfQuota.check())) return; // plan gratis: ya creó los PDF del mes (abre la pantalla Pro)
       const [{ renderShowcasePdf }, { shareFile }] = await Promise.all([import('../lib/showcasePdf.js'), import('../lib/share.js')]);
       const blob = await renderShowcasePdf({
         offer: offer.map(o => ({ product: o.it.product, sub: o.it.sub_type, qty: o.qty, price: o.price, condition: o.it.condition, language: o.it.language })),
@@ -44,10 +45,11 @@ export default function Showcase() {
         seller: isPro ? { alias: seller.seller_alias, instagram: seller.seller_instagram, whatsapp: seller.seller_whatsapp } : null,
         pro: isPro, url: CONFIG.social?.downloadUrl || 'https://binder.goodpull.cl',
       });
+      if (!(await pdfQuota.consume())) return; // se cuenta recién cuando el PDF está listo
       const day = new Date().toISOString().slice(0, 10);
       await shareFile(`vitrina-goodpull-${day}.pdf`, blob, { title: 'Mi vitrina', text: 'Mis cartas en venta y cambio · GoodPull Binder @goodpull.cl' });
     } catch (e) { if (e?.name !== 'AbortError') notify('No se pudo crear el PDF'); }
-    setBusy(false);
+    finally { setBusy(false); }
   };
 
   const savePrice = async (it, raw) => {
@@ -69,7 +71,7 @@ export default function Showcase() {
         <button className="btn ghost" disabled={busy} onClick={exportPdf}>{busy ? 'Creando PDF…' : 'Exportar PDF'}</button>
       </div>
       {!isPro && (
-        <p className="muted small">Plan gratis: {showcase.length} de {limits.showcase} cartas, con precio de referencia. <button className="link" onClick={() => openPaywall('showcaseEdit')}>Con Pro: ilimitada, tus precios y tu contacto</button></p>
+        <p className="muted small">Plan gratis: {showcase.length} de {limits.showcase} cartas, con precio de referencia · PDF este mes: {Math.min(pdfStatus.used, pdfStatus.limit ?? limits.pdfsMonth)} de {pdfStatus.limit ?? limits.pdfsMonth}. <button className="link" onClick={() => openPaywall('showcaseEdit')}>Con Pro: ilimitada, PDF sin límite, tus precios y tu contacto</button></p>
       )}
 
       <div className="blocks">

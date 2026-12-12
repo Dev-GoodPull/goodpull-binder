@@ -406,6 +406,12 @@ test('vitrina (plan gratis): repetidas de una vez, límite de 10 cartas y PDF co
   const buf = (await import('node:fs')).readFileSync(await dl.path());
   expect(buf.subarray(0, 4).toString()).toBe('%PDF');
   expect(buf.length).toBeGreaterThan(20000);
+  // PDF: el plan gratis tiene 2 al mes; el tercero pide Pro
+  await expect(page.locator('main')).toContainText('PDF este mes: 1 de 2');
+  await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportar PDF' }).click()]);
+  await expect(page.locator('main')).toContainText('PDF este mes: 2 de 2');
+  await page.getByRole('button', { name: 'Exportar PDF' }).click();
+  await expect(page.getByRole('dialog').last()).toContainText(/2 PDF de este mes/);
 });
 
 test('vitrina (Pro): precio propio, ajuste general, contacto y vender desde la vitrina', async ({ page }) => {
@@ -448,4 +454,14 @@ test('vitrina (Pro): precio propio, ajuste general, contacto y vender desde la v
   await expect(page.locator('.sale-done-big')).toContainText('$12.345');
   await page.getByRole('button', { name: 'Listo' }).click();
   await expect(page.locator('.showcase-row')).toHaveCount(0);
+});
+
+test('buscar por código del set y número: "POR 098" encuentra Doublade de Perfect Order', async ({ page }) => {
+  await skipWelcome(page);
+  await page.goto('./#/sets');
+  await page.locator('#set-search').fill('POR 098');
+  await expect(page.locator('.result').first()).toContainText(/Doublade/i);
+  await expect(page.locator('.result').first()).toContainText('098/088');
+  await page.locator('#set-search').fill('doublade 098/088');
+  await expect(page.locator('.result').first()).toContainText(/Perfect Order/);
 });

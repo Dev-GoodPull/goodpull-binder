@@ -13,11 +13,17 @@ export function foilKind(product, subType) {
   return null;
 }
 
+// Tamaño de la foto de TCGplayer según dónde se muestra. En la ficha grande se usa la de 1000×1000
+// (nítida en pantallas de alta resolución); si no existe, se cae a la de 400.
 const sized = (url, size) => {
   if (!url) return null;
-  const w = size === 'xs' ? '200w' : size === 'xl' ? '1000w' : '400w';
-  return url.replace(/_(200|400|1000)w\.(jpg|png)$/, `_${w}.$2`);
+  const base = url.replace(/_(?:200w|400w|1000w|in_1000x1000)\.(jpg|png)$/, '');
+  if (base === url) return url;
+  const ext = url.match(/\.(jpg|png)$/)[1];
+  if (size === 'lg' || size === 'xl') return `${base}_in_1000x1000.${ext}`;
+  return `${base}_${size === 'xs' ? '200w' : '400w'}.${ext}`;
 };
+const fallback400 = url => (url ? url.replace(/_in_1000x1000\.(jpg|png)$/, '_400w.$1') : null);
 
 /**
  * Frente de una carta.
@@ -27,12 +33,13 @@ const sized = (url, size) => {
  * pop = recién agregada: pasa de gris a color con un destello holo.
  */
 export function CardFace({ product, owned = true, size = 'md', subType, tilt = false, tag = null, pop = false }) {
-  const [attempt, setAttempt] = useState(0); // 0 = TCGplayer · 1 = TCGdex · 2 = dibujada
+  const [attempt, setAttempt] = useState(0); // 0 = TCGplayer · 1 = TCGplayer más chica (si la grande no está) / TCGdex · 2 = dibujada
   const ref = useRef(null);
   const tone = product.kind === 'sealed' ? 'sealed' : rarityTone(product.rarity);
   const foil = owned ? foilKind(product, subType) : null;
   const primary = sized(safeUrl(product.image_url), size);
-  const backup = dexImageUrl(product, size === 'lg' || size === 'xl' ? 'high' : 'low');
+  const smaller = fallback400(primary);
+  const backup = smaller !== primary ? smaller : dexImageUrl(product, size === 'lg' || size === 'xl' ? 'high' : 'low');
   const img = attempt === 0 ? (primary || backup) : attempt === 1 && primary ? backup : null;
   const fail = () => setAttempt(a => (a === 0 && primary && backup ? 1 : 2));
 

@@ -222,6 +222,17 @@ export function createDemoBackend() {
       if (consume) { state.scans.trial = used + 1; save(); }
       return { allowed: true, used: used + (consume ? 1 : 0), limit: lim };
     },
+    // PDF de la vitrina: en la demo se cuentan en este dispositivo, por mes
+    async registerPdf(consume = true) {
+      await ready();
+      const m = new Date().toISOString().slice(0, 7);
+      state.pdfs ||= {};
+      const used = state.pdfs[m] || 0, lim = FREE_LIMITS.pdfsMonth ?? 2;
+      if ((state.plan || 'free') === 'pro') { if (consume) { state.pdfs[m] = used + 1; save(); } return { allowed: true, used: used + (consume ? 1 : 0), limit: null }; }
+      if (used >= lim) return { allowed: false, used, limit: lim };
+      if (consume) { state.pdfs[m] = used + 1; save(); }
+      return { allowed: true, used: used + (consume ? 1 : 0), limit: lim };
+    },
     async sendFeedback(f) { await ready(); state.feedback = [...(state.feedback || []), { ...f, at: new Date().toISOString() }].slice(-20); save(); },
 
     // ---- Notificaciones y novedades ----

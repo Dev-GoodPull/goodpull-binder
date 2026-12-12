@@ -35,6 +35,7 @@ export function StoreProvider({ children }) {
   const [accountPrompt, setAccountPrompt] = useState(null); // motivo por el que se pide crear cuenta
   const [scanner, setScanner] = useState(null);       // { groupId } cuando el escáner está abierto
   const [scanStatus, setScanStatus] = useState({ used: 0, limit: LIMITS.free.scansTrial });
+  const [pdfStatus, setPdfStatus] = useState({ used: 0, limit: LIMITS.free.pdfsMonth });
   const [seller, setSellerState] = useState(SELLER_DEFAULT); // vitrina: contacto y ajuste de precios
   const [opening, setOpening] = useState(null);       // { item, groupId }: abriendo un producto sellado (las cartas que agregas quedan en su compra)
   const [recovery, setRecovery] = useState(false);    // entró con el código de "olvidé mi contraseña"
@@ -77,6 +78,7 @@ export function StoreProvider({ children }) {
         setItems(i); setPurchases(p); setWishlist(w); setSales(sa); setPlan(pl);
         backend.getPriceSource().then(v => { setPriceSourceState(v); savePref('gp-price-source', v); }).catch(() => {});
         backend.registerScan(false).then(r => setScanStatus({ used: r.used, limit: r.limit })).catch(() => {});
+        backend.registerPdf(false).then(r => setPdfStatus({ used: r.used, limit: r.limit })).catch(() => {});
         backend.listNotifications().then(setNotifications).catch(() => {});
         backend.listAnnouncements().then(setAnnouncements).catch(() => {});
         setPending((await readQueue(user.id)).length);
@@ -387,6 +389,28 @@ export function StoreProvider({ children }) {
   // Abrir el escáner: es de Pro; el plan gratis puede usarlo mientras le queden escaneos de prueba
   const openScanner = useCallback(v => { if (v && !allow('scans')) return; setScanner(v); }, [allow]);
 
+  // PDF de la vitrina: el plan gratis tiene pdfsMonth al mes (los cuenta el servidor).
+  // check() solo pregunta; consume() lo descuenta cuando el PDF ya se creó. Sin señal se permite.
+  const pdfQuota = useMemo(() => ({
+    async check() {
+      if (!requireAccount('Crea tu cuenta gratis para crear el PDF de tu vitrina.')) return false;
+      try {
+        const r = await backend.registerPdf(false);
+        setPdfStatus({ used: r.used, limit: r.limit });
+        if (!r.allowed) setPaywall('pdfs');
+        return r.allowed;
+      } catch { return true; } // si el servidor no responde, el PDF se crea igual (no se cuenta)
+    },
+    async consume() {
+      try {
+        const r = await backend.registerPdf(true);
+        setPdfStatus({ used: r.used, limit: r.limit });
+        if (!r.allowed) setPaywall('pdfs');
+        return r.allowed;
+      } catch { return true; }
+    },
+  }), [requireAccount]);
+
   // Consume un escaneo (lo cuenta el servidor). Sin señal se permite y no se cuenta.
   const consumeScan = useCallback(async () => {
     if (!requireAccount('Crea tu cuenta gratis para escanear y guardar tus cartas.')) return false;
@@ -505,7 +529,7 @@ export function StoreProvider({ children }) {
     openSealed, keepSealed, finishOpening, recordPurchase, opening, setOpening,
     showcase, showcasePrice, setShowcase, addToShowcase, seller, saveSeller, importItems, loading, error, toast, notify, reload,
     saveItem, deleteItem, adjust, plan, setPlan, isPro, limits, allow, paywall, setPaywall, openPaywall, refreshPlan,
-    scanStatus, consumeScan, scanner, setScanner: openScanner, activePurchase, setActivePurchase, savePurchase, deletePurchase,
+    scanStatus, consumeScan, pdfStatus, pdfQuota, scanner, setScanner: openScanner, activePurchase, setActivePurchase, savePurchase, deletePurchase,
     toggleWish, setWishTarget, progressBySet, portfolio, pending,
     notifications, announcements, unread, markAllSeen, notifyPrefs, setNotifyPrefs,
   };

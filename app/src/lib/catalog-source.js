@@ -74,7 +74,35 @@ export function createCatalogSource(baseUrl) {
     if (!search) search = cachedIfCurrent('search.json', index.asOf).catch(e => { search = null; throw e; });
     return search;
   }
-  const newestFirst = (a, b) => String(setById.get(b[1])?.published_on).localeCompare(String(setById.get(a[1])?.published_on));
+  // Código del set: el que viene impreso abajo en la carta (POR, PRE, MEW…) o la abreviación de TCGplayer (ME03, SV08…)
+  const PRINTED = {
+    svi: 'Scarlet & Violet Base Set', pal: 'Paldea Evolved', obf: 'Obsidian Flames', mew: 'Scarlet & Violet 151', par: 'Paradox Rift',
+    paf: 'Paldean Fates', tef: 'Temporal Forces', twm: 'Twilight Masquerade', sfa: 'Shrouded Fable', scr: 'Stellar Crown',
+    ssp: 'Surging Sparks', pre: 'Prismatic Evolutions', jtg: 'Journey Together', dri: 'Destined Rivals', blk: 'Black Bolt',
+    wht: 'White Flare', meg: 'Mega Evolution', pfl: 'Phantasmal Flames', asc: 'Ascended Heroes', por: 'Perfect Order',
+    crz: 'Crown Zenith', sit: 'Silver Tempest', lor: 'Lost Origin', pgo: 'Pokemon GO', asr: 'Astral Radiance', brs: 'Brilliant Stars',
+    fst: 'Fusion Strike', cel: 'Celebrations', evs: 'Evolving Skies', cre: 'Chilling Reign', bst: 'Battle Styles', shf: 'Shining Fates',
+    viv: 'Vivid Voltage', cpa: "Champion's Path", daa: 'Darkness Ablaze', rcl: 'Rebel Clash', ssh: 'Sword & Shield Base Set',
+  };
+  let codesMemo = null;
+  async function setCodes() {
+    await ready();
+    if (codesMemo) return codesMemo;
+    const m = new Map();
+    const add = (code, gid) => { const k = norm(code); if (!k) return; if (!m.has(k)) m.set(k, new Set()); m.get(k).add(gid); };
+    const afterColon = n => (n.includes(': ') ? n.split(': ').slice(1).join(': ') : n).toLowerCase();
+    for (const s of index.sets) {
+      if (s.abbreviation) add(s.abbreviation, s.group_id);
+      if (s.language === 'EN') for (const [code, name] of Object.entries(PRINTED)) if (afterColon(s.name) === name.toLowerCase()) add(code, s.group_id);
+    }
+    return (codesMemo = m);
+  }
+  // Más nuevos primero, por fecha de lanzamiento. TCGplayer a veces le pone una fecha reciente a sets antiguos
+  // (kits, promos de 2004…): si el set es antiguo en TCGplayer (número bajo) y dice 2025 o después, no se le cree.
+  const pubOf = gid => { const d = String(setById.get(gid)?.published_on || ''); return gid < 20000 && d >= '2025' ? '' : d; };
+  const newestFirst = (a, b) => pubOf(b[1]).localeCompare(pubOf(a[1])) || b[1] - a[1];
+  const setText = new Map(); // nombre del set (para buscar "charizard 151" o "pikachu prismatic")
+  const setNameOf = gid => { if (!setText.has(gid)) { const st = setById.get(gid); setText.set(gid, st ? norm(st.name) + ' ' + norm(st.name_es) : ''); } return setText.get(gid); };
 
   const withSet = p => {
     if (!p) return p;
@@ -95,12 +123,32 @@ export function createCatalogSource(baseUrl) {
     async getSetProducts(gid) { await ensureGroups([gid]); return byGroup.get(gid) || []; },
     // Busca en inglés y en español (r = [producto, grupo, nombre, número, nombre en español])
     // kind = 'sealed' busca solo productos sellados (los que no tienen número de carta)
+    // También entiende el código del set y el número: "POR 098", "doublade 098/088", "ME03 98"
     async searchProducts(q, kind) {
       const words = norm(q).trim().split(/\s+/).filter(Boolean);
       if (!words.length) return [];
-      const has = r => { const t = norm(r[2]) + ' ' + norm(r[4]); return words.every(w => t.includes(w)); };
-      const hits = (await searchIndex()).filter(r => (kind !== 'sealed' || !r[3]) && has(r))
-        .sort(newestFirst).slice(0, 60);
+      const codes = await setCodes();
+      const numOf = x => parseInt(String(x || '').replace(/^[^0-9]*/, ''), 10);
+      // Cada palabra es una condición; "exact" = calzó por código de set o por número (va primero)
+      const tests = words.map(w => {
+        const slash = w.match(/^(\d{1,3})\/(\d{1,3})$/);
+        if (slash) return r => (r[3] && numOf(r[3].split('/')[0]) === +slash[1] && numOf(r[3].split('/')[1]) === +slash[2] ? 2 : 0);
+        const name = r => (norm(r[2]) + ' ' + norm(r[4])).includes(w);
+        const inSet = r => setNameOf(r[1]).includes(w);
+        if (/^\d{1,3}$/.test(w)) return r => (r[3] && numOf(r[3].split('/')[0]) === +w ? 2 : name(r) || inSet(r) ? 1 : 0); // "151" puede ser el número, el nombre o el set
+        const g = codes.get(w);
+        // Una sola palabra ("mew") se busca primero como nombre; con más palabras ("POR 098") el código del set pesa más
+        const codeScore = words.length > 1 ? 2 : 0.5;
+        return r => (name(r) ? (g?.has(r[1]) ? 2 : 1.5) : g?.has(r[1]) ? codeScore : inSet(r) ? 1 : 0);
+      });
+      const scored = [];
+      for (const r of await searchIndex()) {
+        if (kind === 'sealed' && r[3]) continue;
+        let sc = 0, ok = true;
+        for (const t of tests) { const v = t(r); if (!v) { ok = false; break; } sc += v; }
+        if (ok) scored.push([sc, r]);
+      }
+      const hits = scored.sort((a, b) => b[0] - a[0] || newestFirst(a[1], b[1])).slice(0, 60).map(x => x[1]);
       await ensureGroups(hits.map(r => r[1]));
       return hits.map(r => withSet(byId.get(r[0]))).filter(p => p && (!kind || p.kind === kind));
     },

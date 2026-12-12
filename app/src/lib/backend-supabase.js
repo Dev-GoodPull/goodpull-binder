@@ -209,6 +209,12 @@ export function createSupabaseBackend(url, key) {
       return { allowed: !!r.allowed, used: r.used ?? 0, limit: r.scan_limit ?? null };
     },
 
+    // PDF de la vitrina: el servidor cuenta los del mes en el plan gratis
+    async registerPdf(consume = true) {
+      const r = check(await sb.rpc('register_pdf', { consumir: consume }))[0] || {};
+      return { allowed: !!r.allowed, used: r.used ?? 0, limit: r.pdf_limit ?? null };
+    },
+
     // ---- Notificaciones y novedades ----
     async listNotifications() { return check(await sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(50)); },
     async markNotificationsRead() { check(await sb.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null)); },
