@@ -6,10 +6,11 @@ import { cardName, setTitle, variantLabel } from '../lib/catalog.js';
 import { CONFIG } from '../lib/config.js';
 import { CardFace } from '../components/CardFace.jsx';
 import SellSheet from '../components/SellSheet.jsx';
-import { Block, Chip, ChipRow, Empty, Sheet } from '../components/ui.jsx';
+import { Block, Chip, ChipRow, Empty, Segmented, Sheet } from '../components/ui.jsx';
 import { friendlyError } from '../lib/legal.js';
 
 const PCTS = [100, 95, 90, 85, 80];
+const WANT_PCTS = [100, 90, 80, 70, 60, 50]; // cuánto pagas por lo que buscas
 const ROUNDS = [[0, 'Sin redondeo'], [100, '$100'], [500, '$500'], [1000, '$1.000']];
 const label = it => {
   if (it.product.kind === 'sealed') return it.product.name;
@@ -20,28 +21,45 @@ const meta = it => [it.product.custom ? 'Producto propio' : setTitle(it.product.
 
 // Vitrina: las cartas que vendes o cambias (con tu precio) y las que buscas, para compartir en PDF
 export default function Showcase() {
-  const { items, showcase, showcasePrice, setShowcase, addToShowcase, seller, saveSeller, wishlist, priceOf, valueOf, isPro, limits, openPaywall, notify, requireAccount, pdfStatus, pdfQuota } = useStore();
+  const { items, showcase, showcasePrice, setShowcase, addToShowcase, seller, saveSeller, wishlist, priceOf, valueOf, isPro, limits, openPaywall, notify, requireAccount, pdfStatus, pdfQuota, wantPrice, setWantPrice } = useStore();
   const [picking, setPicking] = useState(false);
   const [selling, setSelling] = useState(null);
-  const [withWants, setWithWants] = useState(true);
+  const [include, setInclude] = useState('both'); // qué va en el PDF: both · offer · wants
   const [busy, setBusy] = useState(false);
   const [contact, setContact] = useState(null); // edición del contacto
 
   const offer = useMemo(() => showcase.map(it => ({ it, qty: Math.min(it.showcase_qty, it.quantity), price: showcasePrice(it) })), [showcase, showcasePrice]);
-  const wants = useMemo(() => wishlist.filter(w => w.product).map(w => ({ product: w.product, sub: w.sub_type, price: priceOf(w.product, w.sub_type).clp || 0 })), [wishlist, priceOf]);
+  const wants = useMemo(() => wishlist.filter(w => w.product).map(w => ({ w, product: w.product, sub: w.sub_type, price: wantPrice(w), ref: priceOf(w.product, w.sub_type).clp || 0 })), [wishlist, priceOf, wantPrice]);
   const total = offer.reduce((a, o) => a + o.price * o.qty, 0);
   const units = offer.reduce((a, o) => a + o.qty, 0);
   const proOnly = fn => (...a) => (isPro ? fn(...a) : openPaywall('showcaseEdit'));
+  // Atajos: agregar de una vez todas tus cartas, o solo las copias que te sobran
+  const free = useMemo(() => items.filter(it => it.quantity > 0 && it.product && !(it.showcase_qty > 0) && it.sealed_status !== 'abierto' && it.product.kind === 'card'), [items]);
+  const dupesLeft = useMemo(() => free.filter(it => it.quantity > 1), [free]);
+  const allLeft = free;
+  const quickAdd = async (list, qtyOf, what) => {
+    if (!requireAccount()) return;
+    setBusy(true);
+    try { const n = await addToShowcase(list, qtyOf); if (n) notify(`${n} ${n === 1 ? 'carta agregada' : 'cartas agregadas'} a tu vitrina (${what})`); }
+    catch (e) { notify(friendlyError(e.message)); }
+    finally { setBusy(false); }
+  };
+  const saveWant = (x, raw) => {
+    const v = raw === '' ? null : Math.min(1e9, Number(raw));
+    if ((x.w.offer_price_clp ?? null) === v) return;
+    setWantPrice(x.w, v);
+  };
 
   const exportPdf = async () => {
-    if (!offer.length && !(withWants && wants.length)) return notify('Agrega cartas a tu vitrina primero');
+    const pdfOffer = include === 'wants' ? [] : offer, pdfWants = include === 'offer' ? [] : wants;
+    if (!pdfOffer.length && !pdfWants.length) return notify(include === 'wants' ? 'Agrega cartas a tus deseos primero (♥ en la ficha de cada carta)' : 'Agrega cartas a tu vitrina primero');
     setBusy(true);
     try {
       if (!(await pdfQuota.check())) return; // plan gratis: ya creó los PDF del mes (abre la pantalla Pro)
       const [{ renderShowcasePdf }, { shareFile }] = await Promise.all([import('../lib/showcasePdf.js'), import('../lib/share.js')]);
       const blob = await renderShowcasePdf({
-        offer: offer.map(o => ({ product: o.it.product, sub: o.it.sub_type, qty: o.qty, price: o.price, condition: o.it.condition, language: o.it.language })),
-        wants: withWants ? wants : [],
+        offer: pdfOffer.map(o => ({ product: o.it.product, sub: o.it.sub_type, qty: o.qty, price: o.price, condition: o.it.condition, language: o.it.language })),
+        wants: pdfWants.map(x => ({ product: x.product, sub: x.sub, price: x.price, own: isPro && (x.w.offer_price_clp != null || Number(seller.want_pct) !== 100) })),
         seller: isPro ? { alias: seller.seller_alias, instagram: seller.seller_instagram, whatsapp: seller.seller_whatsapp } : null,
         pro: isPro, url: CONFIG.social?.downloadUrl || 'https://binder.goodpull.cl',
       });
@@ -62,13 +80,21 @@ export default function Showcase() {
   return (
     <>
       <div className="value-strip">
-        <div><span className="k">En vitrina</span><span className="v">{units}</span></div>
+        <div><span className="k">Cartas</span><span className="v">{offer.length}</span></div>
+        <div><span className="k">Copias</span><span className="v">{units}</span></div>
         <div><span className="k">Total</span><span className="v">{clp(total)}</span></div>
         <div><span className="k">Busco</span><span className="v">{wants.length}</span></div>
       </div>
       <div className="row gap wrap">
         <button className="btn" onClick={() => requireAccount() && setPicking(true)}>+ Agregar cartas</button>
-        <button className="btn ghost" disabled={busy} onClick={exportPdf}>{busy ? 'Creando PDF…' : 'Exportar PDF'}</button>
+        {dupesLeft.length > 0 && <button className="btn ghost" disabled={busy} onClick={() => quickAdd(dupesLeft, it => it.quantity - 1, 'repetidas')}>+ Mis repetidas ({dupesLeft.length})</button>}
+        {allLeft.length > 0 && <button className="btn ghost" disabled={busy} onClick={() => quickAdd(allLeft, it => it.quantity, 'todas')}>+ Todas mis cartas ({allLeft.length})</button>}
+      </div>
+      <div className="pdf-box">
+        <Segmented label="Qué va en el PDF" value={include} onChange={setInclude}
+          options={[['both', 'Vendo y busco'], ['offer', 'Solo vendo'], ['wants', 'Solo busco']]} />
+        <button className="btn pw-cta" disabled={busy} onClick={exportPdf}>{busy ? 'Creando PDF…' : 'Exportar PDF'}</button>
+        <p className="muted small">{include === 'both' ? 'Ideal para cambiar: muestra lo que ofreces y lo que buscas, cada una con su precio.' : include === 'offer' ? 'Solo las cartas que vendes o cambias.' : 'Solo las cartas que buscas, con lo que pagas por cada una.'}</p>
       </div>
       {!isPro && (
         <p className="muted small">Plan gratis: {showcase.length} de {limits.showcase} cartas, con precio de referencia · PDF este mes: {Math.min(pdfStatus.used, pdfStatus.limit ?? limits.pdfsMonth)} de {pdfStatus.limit ?? limits.pdfsMonth}. <button className="link" onClick={() => openPaywall('showcaseEdit')}>Con Pro: ilimitada, PDF sin límite, tus precios y tu contacto</button></p>
@@ -79,6 +105,9 @@ export default function Showcase() {
           <p className="muted small">Cada carta parte con el precio de referencia. Ajústalo para todas de una vez; las que edites a mano mantienen tu precio.</p>
           <ChipRow label="Porcentaje de la referencia">
             {PCTS.map(p => <Chip key={p} on={isPro && Number(seller.showcase_pct) === p} onClick={proOnly(() => saveSeller({ showcase_pct: p }))}>{p}%</Chip>)}
+          </ChipRow>
+          <ChipRow label="Busco: pago este % de la referencia">
+            {WANT_PCTS.map(p => <Chip key={p} on={isPro && Number(seller.want_pct || 100) === p} onClick={proOnly(() => saveSeller({ want_pct: p }))}>{p}%</Chip>)}
           </ChipRow>
           <ChipRow label="Redondeo">
             {ROUNDS.map(([v, l]) => <Chip key={v} on={isPro && Number(seller.showcase_round) === v} onClick={proOnly(() => saveSeller({ showcase_round: v }))}>{l}</Chip>)}
@@ -130,7 +159,7 @@ export default function Showcase() {
                 <CardFace product={it.product} size="xs" subType={it.sub_type} />
                 <div className="showcase-main">
                   <strong>{label(it)}</strong>
-                  <span className="muted small">{meta(it)}</span>
+                  <span className="muted small">{meta(it)} · {qty} de {it.quantity} en vitrina</span>
                   <div className="row gap wrap">
                     {it.quantity > 1 && (
                       <div className="stepper small-stepper" aria-label="Copias en vitrina">
@@ -164,20 +193,31 @@ export default function Showcase() {
       </section>
 
       <section>
-        <div className="sec-head"><h2>Busco</h2><Link className="link small" to="/mi?tab=deseos">Editar deseos</Link></div>
-        {wants.length === 0 ? <p className="muted small">Tus deseos aparecen aquí y en el PDF, con su precio de referencia. Agrégalos con el ♥ en la ficha de cada carta.</p> : (
-          <>
-            <div className="top-strip">
-              {wants.slice(0, 12).map(w => (
-                <div key={w.product.product_id + w.sub} className="top-card">
-                  <CardFace product={w.product} size="sm" subType={w.sub} owned={false} />
-                  <span className="top-name">{cardName(w.product)}</span>
-                  <span className="mono small">{clp(w.price)}</span>
+        <div className="sec-head"><h2>Busco</h2><span className="muted small">{wants.length}</span><Link className="link small" to="/mi?tab=deseos">Editar deseos</Link></div>
+        {wants.length === 0 ? <p className="muted small">Tus deseos aparecen aquí y en el PDF, con lo que pagas por cada una. Agrégalos con el ♥ en la ficha de cada carta.</p> : (
+          <ul className="showcase-list">
+            {wants.map(x => (
+              <li key={x.product.product_id + x.sub} className="want-row">
+                <CardFace product={x.product} size="xs" subType={x.sub} owned={false} />
+                <div className="showcase-main">
+                  <strong>{cardName(x.product)}</strong>
+                  <span className="muted small">{[setTitle(x.product.set), x.product.number, subLabel(x.sub)].filter(Boolean).join(' · ')}</span>
+                  {isPro ? (
+                    <label className="inline-price">Pago
+                      <input key={x.w.offer_price_clp ?? 'ref'} id={'swp-' + x.product.product_id + x.sub} inputMode="numeric" placeholder={String(x.price)}
+                        defaultValue={x.w.offer_price_clp ?? ''} onBlur={e => saveWant(x, e.target.value.replace(/\D/g, ''))}
+                        onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} />
+                    </label>
+                  ) : (
+                    <button className="price-lock" onClick={() => openPaywall('showcaseEdit')} aria-label="Poner lo que pagas (Pro)">
+                      <span className="mono">{clp(x.price)}</span><span className="pro-pill small-pill">PRO</span>
+                    </button>
+                  )}
+                  {isPro && <span className="muted small">Referencia {clp(x.ref)}</span>}
                 </div>
-              ))}
-            </div>
-            <label className="check"><input id="sc-wants" type="checkbox" checked={withWants} onChange={e => setWithWants(e.target.checked)} /><span>Incluir <strong>Busco</strong> en el PDF ({wants.length})</span></label>
-          </>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 

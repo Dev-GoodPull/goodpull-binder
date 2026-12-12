@@ -183,6 +183,12 @@ export function createDemoBackend() {
       state.wishlist = state.wishlist.map(w => (w.product_id === pid && w.sub_type === sub ? { ...w, target_price_clp: target, alerted_at: null } : w));
       save();
     },
+    async setWantPrice(pid, sub, price) {
+      await ready();
+      if (price != null && (state.plan || 'free') !== 'pro') throw new Error('PLAN_LIMIT: Tu precio en Busco es parte de Pro');
+      state.wishlist = state.wishlist.map(w => (w.product_id === pid && w.sub_type === sub ? { ...w, offer_price_clp: price } : w));
+      save();
+    },
     async removeWish(pid, sub) { await ready(); state.wishlist = state.wishlist.filter(x => !(x.product_id === pid && x.sub_type === sub)); save(); },
 
     async listSales() { await ready(); return (state.sales || []).map(hydrate).filter(x => x.product).sort((a, b) => b.day.localeCompare(a.day)); },

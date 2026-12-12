@@ -1,7 +1,8 @@
-// Versión de prueba web (prueba.goodpull.cl) en Cloudflare Workers con archivos estáticos.
+// Versión de prueba web (prueba.goodpull.cl) en Cloudflare Workers: la app + el puente de fotos (/img/…).
 // Compilación: cd app && npm ci && npm run build · Despliegue: npx wrangler deploy
 {
   "name": "goodpull-binder-prueba",
+  "main": "./worker/index.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./app/dist" }
+  "assets": { "directory": "./app/dist", "binding": "ASSETS" }
 }

@@ -863,7 +863,7 @@ label input, label select, label textarea { color: var(--ink); font-weight: 500;
 
 /* Vitrina (vendo / cambio) */
 .showcase-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.showcase-row { display: flex; gap: 10px; align-items: flex-start; background: var(--surface); border: 2px solid var(--edge); border-radius: 14px; padding: 10px; }
+.showcase-row, .want-row { display: flex; gap: 10px; align-items: flex-start; background: var(--surface); border: 2px solid var(--edge); border-radius: 14px; padding: 10px; }
 .showcase-main { display: grid; gap: 6px; flex: 1; min-width: 0; }
 .showcase-main strong { overflow-wrap: anywhere; }
 .showcase-actions { display: grid; gap: 4px; justify-items: end; flex: none; }
@@ -877,7 +877,8 @@ label input, label select, label textarea { color: var(--ink); font-weight: 500;
 .showcase-main .muted.small { line-height: 1.3; }
 
 /* Aviso cuando una pantalla falla (en vez de quedar en negro) */
-.crash { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: var(--bg, #F2ECE1); color: var(--ink, #121212); }
+.crash { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: var(--bg); color: var(--ink); }
 .crash strong { font-family: var(--f-display, sans-serif); font-size: 1.6rem; text-transform: uppercase; }
 .crash p { max-width: 300px; margin: 0; }
 .scan-photo-btn { width: 100%; justify-content: center; }
+.pdf-box { display: grid; gap: 10px; padding: 14px; border: 2px solid var(--edge); border-radius: var(--radius); background: var(--surface); box-shadow: var(--hard-sm); }

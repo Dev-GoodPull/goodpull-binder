@@ -34,14 +34,20 @@ const fallback400 = url => (url ? url.replace(/_in_1000x1000\.(jpg|png)$/, '_400
  */
 export function CardFace({ product, owned = true, size = 'md', subType, tilt = false, tag = null, pop = false }) {
   const [attempt, setAttempt] = useState(0); // 0 = TCGplayer · 1 = TCGplayer más chica (si la grande no está) / TCGdex · 2 = dibujada
+  const [retry, setRetry] = useState(0);     // con muchas fotos a la vez, a veces una falla por la red: se reintenta una vez
   const ref = useRef(null);
   const tone = product.kind === 'sealed' ? 'sealed' : rarityTone(product.rarity);
   const foil = owned ? foilKind(product, subType) : null;
   const primary = sized(safeUrl(product.image_url), size);
   const smaller = fallback400(primary);
   const backup = smaller !== primary ? smaller : dexImageUrl(product, size === 'lg' || size === 'xl' ? 'high' : 'low');
-  const img = attempt === 0 ? (primary || backup) : attempt === 1 && primary ? backup : null;
-  const fail = () => setAttempt(a => (a === 0 && primary && backup ? 1 : 2));
+  const img0 = attempt === 0 ? (primary || backup) : attempt === 1 && primary ? backup : null;
+  const img = img0 && retry ? `${img0}${img0.includes('?') ? '&' : '?'}r=${retry}` : img0;
+  const fail = () => {
+    if (!retry && attempt === 0) { setTimeout(() => setRetry(1), 1200); return; }
+    setRetry(0);
+    setAttempt(a => (a === 0 && primary && backup ? 1 : 2));
+  };
 
   // Inclinación y reflejo que siguen al dedo o al mouse (solo en la ficha grande)
   const move = e => {

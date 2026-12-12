@@ -11,7 +11,7 @@ import { syncPushToken } from './push.js';
 const Ctx = createContext(null);
 export const useStore = () => useContext(Ctx);
 
-const SELLER_DEFAULT = { seller_alias: '', seller_instagram: '', seller_whatsapp: '', showcase_pct: 100, showcase_round: 0 };
+const SELLER_DEFAULT = { seller_alias: '', seller_instagram: '', seller_whatsapp: '', showcase_pct: 100, showcase_round: 0, want_pct: 100 };
 
 export function StoreProvider({ children }) {
   const [user, setUser] = useState(undefined); // undefined = cargando · null = sin cuenta
@@ -458,6 +458,20 @@ export function StoreProvider({ children }) {
   }, [backend, user]);
   // Precio en la vitrina: tu precio (Pro) o la referencia con tu ajuste general (Pro); en el plan gratis, la referencia
   const roundTo = (v, step) => (step ? Math.max(step, Math.round(v / step) * step) : Math.round(v));
+  // Vitrina, "Busco": cuánto pagas por una carta que buscas (gratis: referencia · Pro: tu precio o tu %)
+  const wantPrice = useCallback(w => {
+    const base = priceOf(w.product, w.sub_type).clp || 0;
+    if (!isPro) return Math.round(base);
+    if (w.offer_price_clp != null) return Number(w.offer_price_clp);
+    return roundTo(base * (Number(seller.want_pct) || 100) / 100, Number(seller.showcase_round) || 0);
+  }, [priceOf, isPro, seller]);
+  const setWantPrice = useCallback(async (w, price) => {
+    if (!isPro) { setPaywall('showcaseEdit'); return; }
+    const v = price === '' || price == null ? null : Math.max(0, Math.round(Number(price)) || 0);
+    setWishlist(l => l.map(x => (x.product_id === w.product_id && x.sub_type === w.sub_type ? { ...x, offer_price_clp: v } : x)));
+    try { await backend.setWantPrice(w.product_id, w.sub_type, v); } catch (e) { notify(friendlyError(e.message)); }
+  }, [isPro, notify]);
+
   const showcasePrice = useCallback(item => {
     const base = unitClp(item, rate, priceSource);
     if (!isPro) return Math.round(base);
@@ -475,15 +489,18 @@ export function StoreProvider({ children }) {
   // Varias de una vez (respeta el límite del plan gratis). Devuelve cuántas quedaron en la vitrina.
   const addToShowcase = useCallback(async (list, qtyOf = it => 1) => {
     if (!requireAccount()) return 0;
-    let n = 0, room = isPro ? Infinity : limits.showcase - showcase.length;
-    for (const it of list) {
-      if (it.showcase_qty > 0) continue;
-      if (room <= 0) { setPaywall('showcase'); break; }
-      const { product, hit, ...base } = it;
-      await saveItem({ ...base, product, showcase_qty: Math.max(1, Math.min(qtyOf(it), it.quantity)) });
-      n++; room--;
+    const room = isPro ? Infinity : limits.showcase - showcase.length;
+    const todo = list.filter(it => !(it.showcase_qty > 0));
+    const take = todo.slice(0, Math.max(0, room));
+    // De a 6 a la vez: agregar 50 cartas toma segundos, no un minuto
+    for (let i = 0; i < take.length; i += 6) {
+      await Promise.all(take.slice(i, i + 6).map(it => {
+        const { product, hit, ...base } = it;
+        return saveItem({ ...base, product, showcase_qty: Math.max(1, Math.min(qtyOf(it), it.quantity)) });
+      }));
     }
-    return n;
+    if (todo.length > take.length) setPaywall('showcase');
+    return take.length;
   }, [isPro, limits, showcase, saveItem, requireAccount]);
 
 
@@ -530,7 +547,7 @@ export function StoreProvider({ children }) {
     showcase, showcasePrice, setShowcase, addToShowcase, seller, saveSeller, importItems, loading, error, toast, notify, reload,
     saveItem, deleteItem, adjust, plan, setPlan, isPro, limits, allow, paywall, setPaywall, openPaywall, refreshPlan,
     scanStatus, consumeScan, pdfStatus, pdfQuota, scanner, setScanner: openScanner, activePurchase, setActivePurchase, savePurchase, deletePurchase,
-    toggleWish, setWishTarget, progressBySet, portfolio, pending,
+    toggleWish, setWishTarget, wantPrice, setWantPrice, progressBySet, portfolio, pending,
     notifications, announcements, unread, markAllSeen, notifyPrefs, setNotifyPrefs,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

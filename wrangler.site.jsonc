@@ -1,7 +1,9 @@
-// Páginas públicas (binder.goodpull.cl): términos, privacidad, soporte, eliminar cuenta.
+// Páginas públicas (binder.goodpull.cl): términos, privacidad, soporte, eliminar cuenta, descarga
+// y el puente de fotos (/img/…) que usa la app de iPhone y Android para el PDF de la vitrina.
 // Compilación: node app/scripts/build-site.mjs · Despliegue: npx wrangler deploy --config wrangler.site.jsonc
 {
   "name": "goodpull-binder-site",
+  "main": "./worker/index.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./site" }
+  "assets": { "directory": "./site", "binding": "ASSETS" }
 }

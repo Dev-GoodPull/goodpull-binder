@@ -108,6 +108,9 @@ select pg_temp.debe_funcionar('Cambiar cuántas copias ofreces de una que ya est
 select pg_temp.debe_ser('No se ofrecen más copias de las que tienes', $$update collection_items set showcase_qty = 50 where notes = 'vitrina-2' returning showcase_qty::text$$, '3');
 select pg_temp.debe_ser('Al vender (bajar la cantidad) baja lo ofrecido', $$update collection_items set quantity = 1 where notes = 'vitrina-2' returning showcase_qty::text$$, '1');
 select pg_temp.debe_fallar('Precio propio en la vitrina es de Pro', $$update collection_items set showcase_price_clp = 5000 where notes = 'vitrina-1'$$);
+select pg_temp.debe_fallar('Lo que pagas en Busco (precio propio) es de Pro', $$insert into wishlist(product_id, sub_type, offer_price_clp) values (10, 'Holofoil', 3000)$$);
+select pg_temp.debe_funcionar('Agregar a Busco sin precio propio (plan gratis)', $$insert into wishlist(product_id, sub_type) values (10, 'Holofoil') on conflict do nothing$$);
+select pg_temp.debe_funcionar('Guardar el % que pagas en Busco', $$update profiles set want_pct = 80 where id = auth.uid()$$);
 select pg_temp.debe_funcionar('Guardar contacto y ajuste de la vitrina', $$update profiles set seller_alias = 'Edu TCG', seller_instagram = 'goodpull.cl', seller_whatsapp = '+56 9 1234 5678', showcase_pct = 90, showcase_round = 500 where id = auth.uid()$$);
 select pg_temp.debe_fallar('Instagram con caracteres raros', $$update profiles set seller_instagram = '<script>' where id = auth.uid()$$);
 select pg_temp.debe_fallar('Ajuste de precio absurdo', $$update profiles set showcase_pct = 5000 where id = auth.uid()$$);
@@ -133,6 +136,7 @@ select set_config('app.uid', 'bbbbbbbb-0000-0000-0000-000000000002', false);
 select pg_temp.debe_ser('B es Pro', $$select is_pro()::text$$, 'true');
 select pg_temp.debe_funcionar('Pro sin límite de compras', $$insert into purchases(total_clp) select 1 from generate_series(1, 20)$$);
 select pg_temp.debe_ser('Pro escanea sin límite', $$select (allowed and scan_limit is null)::text from register_scan()$$, 'true');
+select pg_temp.debe_ser('Pro pone lo que paga en Busco', $$with x as (insert into wishlist (product_id, sub_type, offer_price_clp) values (10, 'Reverse Holofoil', 5000) on conflict (user_id, product_id, sub_type) do update set offer_price_clp = 5000 returning offer_price_clp) select offer_price_clp::text from x$$, '5000');
 select pg_temp.debe_ser('Pro crea PDF sin límite', $$select bool_and(allowed and pdf_limit is null)::text from (select (register_pdf()).* from generate_series(1, 5)) x$$, 'true');
 select pg_temp.debe_funcionar('Pro agrega deseo con precio objetivo', $$insert into wishlist(product_id, sub_type, target_price_clp) values (10, 'Normal', 5000)$$);
 select pg_temp.debe_funcionar('Pro: vitrina sin límite y con precio propio', $$insert into collection_items(product_id, quantity, showcase_qty, showcase_price_clp) select 10, 1, 1, 7000 from generate_series(1, 15)$$);

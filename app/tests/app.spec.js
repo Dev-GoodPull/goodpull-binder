@@ -424,11 +424,11 @@ test('vitrina (Pro): precio propio, ajuste general, contacto y vender desde la v
   await page.keyboard.press('Escape');
   await page.goto('./#/mi?tab=vitrina');
   await expect(page.locator('.showcase-row')).toHaveCount(1);
-  await page.locator('.price-lock').click();
+  await page.locator('.showcase-row .price-lock').first().click();
   await page.getByRole('button', { name: /Activar Pro \(demo\)/ }).click();
   // ajuste general 90 % con redondeo a $1.000
   await page.locator('.block summary').filter({ hasText: 'Precios' }).click();
-  await page.getByRole('button', { name: '90%' }).click();
+  await page.getByRole('button', { name: '90%' }).first().click();
   await page.getByRole('button', { name: '$1.000' }).click();
   const ph = await page.locator('.showcase-row input[id^="scp-"]').getAttribute('placeholder');
   expect(Number(ph) % 1000).toBe(0);
@@ -464,4 +464,27 @@ test('buscar por código del set y número: "POR 098" encuentra Doublade de Perf
   await expect(page.locator('.result').first()).toContainText('098/088');
   await page.locator('#set-search').fill('doublade 098/088');
   await expect(page.locator('.result').first()).toContainText(/Perfect Order/);
+});
+
+test('vitrina: agregar repetidas de una vez, lo que pago en Busco (Pro) y PDF "solo busco"', async ({ page }) => {
+  await skipWelcome(page);
+  await page.goto('./#/mi?tab=vitrina');
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('goodpull-demo-v5')); s.plan = 'pro'; localStorage.setItem('goodpull-demo-v5', JSON.stringify(s)); });
+  await page.reload();
+  const dupes = page.getByRole('button', { name: /\+ Mis repetidas \((\d+)\)/ });
+  const n = Number((await dupes.innerText()).match(/\((\d+)\)/)[1]);
+  await dupes.click();
+  await expect(page.locator('.showcase-row')).toHaveCount(n);
+  await expect(page.locator('.value-strip')).toContainText(String(n));
+  // Busco: precio que pago, editable en Pro
+  const want = page.locator('.want-row input[id^="swp-"]').first();
+  await expect(want).toBeVisible();
+  await want.fill('4321');
+  await want.press('Enter');
+  await expect(page.locator('.want-row').first()).toContainText('Referencia');
+  // PDF solo con lo que busco
+  await page.getByRole('button', { name: 'Solo busco' }).click();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportar PDF' }).click()]);
+  expect(dl.suggestedFilename()).toMatch(/\.pdf$/);
 });

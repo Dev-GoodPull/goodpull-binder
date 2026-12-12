@@ -29,12 +29,16 @@ function tone(p) {
   if (/uncommon/.test(r)) return TONES.unc;
   return TONES.com;
 }
+// Puente de fotos: en la web, el mismo sitio; en la app de celular, binder.goodpull.cl (VITE_IMG_PROXY)
+const IMG_PROXY = import.meta.env.VITE_IMG_PROXY || (typeof location !== 'undefined' && /^https?:$/.test(location.protocol) ? '/img/' : null);
 // Foto de la carta como JPEG (o una carta dibujada con sus datos si la foto no se puede usar)
 async function cardJpeg(p) {
   const W = 252, H = 352;
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
-  const urls = [p.image_url ? String(p.image_url).replace(/_(200|400)w\./, '_400w.') : null, dexImageUrl(p, 'low')].filter(Boolean);
+  // TCGplayer no deja usar sus fotos en un PDF desde el navegador: se piden por nuestro puente (/img/…, con permiso CORS)
+  const id = /^\d+$/.test(String(p.product_id)) ? p.product_id : null;
+  const urls = [id && IMG_PROXY ? `${IMG_PROXY}${id}_400w.jpg` : null, dexImageUrl(p, 'low')].filter(Boolean);
   for (const u of urls) {
     try {
       const img = await loadImg(u, true);
@@ -90,7 +94,7 @@ async function headerPng({ alias, date, first }) {
 }
 
 /**
- * offer: [{ product, sub, qty, price, condition, language }] · wants: [{ product, sub, price }]
+ * offer: [{ product, sub, qty, price, condition, language }] · wants: [{ product, sub, price, own }] (own = precio que paga el vendedor)
  * seller: { alias, instagram, whatsapp } (solo Pro) · pro: true/false · url: link del QR
  */
 export async function renderShowcasePdf({ offer, wants, seller, pro, url }) {
@@ -142,7 +146,7 @@ export async function renderShowcasePdf({ offer, wants, seller, pro, url }) {
     y += 34;
   };
   // Grilla de cartas
-  const grid = (lines, cols, big) => {
+  const grid = (lines, cols, big, prefix = '') => {
     const gap = 10, cw = (PW - 2 * M - gap * (cols - 1)) / cols;
     const iw = cw - 14, ih = iw * 88 / 63, chh = ih + (big ? 72 : 52);
     lines.forEach((l, i) => {
@@ -167,7 +171,7 @@ export async function renderShowcasePdf({ offer, wants, seller, pro, url }) {
       }
       // precio
       pdf.setFont('helvetica', 'bold'); pdf.setFontSize(big ? 10.5 : 8.5); color(big ? '#C23E0C' : C.ink);
-      pdf.text(l.price > 0 ? latin(clp(l.price)) : 'A convenir', x + 7, y + chh - 8);
+      pdf.text(l.price > 0 ? prefix + latin(clp(l.price)) : 'A convenir', x + 7, y + chh - 8);
       if (big && l.qty > 1) {
         fill(C.ink); pdf.roundedRect(x + cw - 32, y + chh - 19, 25, 13, 3, 3, 'F');
         pdf.setFontSize(7.5); color(C.cream); pdf.text(`x${l.qty}`, x + cw - 19.5, y + chh - 10, { align: 'center' });
@@ -184,8 +188,13 @@ export async function renderShowcasePdf({ offer, wants, seller, pro, url }) {
   }
   if (wants.length) {
     const total = wants.reduce((a, l) => a + (l.price || 0), 0);
-    section('BUSCO', `${wants.length} ${wants.length === 1 ? 'carta' : 'cartas'} · referencia ${latin(clp(total))}`);
-    grid(wants, 6, false);
+    const own = wants.some(l => l.own);
+    section('BUSCO', `${wants.length} ${wants.length === 1 ? 'carta' : 'cartas'} · ${own ? 'pago' : 'referencia'} ${latin(clp(total))}`);
+    if (offer.length) { // vendo + busco: deja claro que se puede cambiar
+      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5); color(C.mute);
+      pdf.text('Puedo cambiar las cartas de VENDO por estas: el precio de cada una ayuda a cuadrar el cambio.', M, y - 2); y += 10;
+    }
+    grid(wants, 6, false, own ? 'Pago ' : '');
   }
 
   // Plan gratis: invitación más visible al final

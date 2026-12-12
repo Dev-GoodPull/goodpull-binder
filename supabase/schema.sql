@@ -126,6 +126,8 @@ alter table public.profiles add column if not exists seller_instagram text check
 alter table public.profiles add column if not exists seller_whatsapp text check (seller_whatsapp ~ '^\+?[0-9 ]{6,20}$');
 alter table public.profiles add column if not exists showcase_pct integer not null default 100 check (showcase_pct between 10 and 300);
 alter table public.profiles add column if not exists showcase_round integer not null default 0 check (showcase_round in (0, 100, 500, 1000, 5000));
+-- Vitrina, "Busco": cuánto pagas por las cartas que buscas, como % de la referencia (Pro)
+alter table public.profiles add column if not exists want_pct integer not null default 100 check (want_pct between 10 and 300);
 
 create table if not exists public.purchases (
   id          uuid primary key default gen_random_uuid(),
@@ -196,6 +198,8 @@ create table if not exists public.wishlist (
   primary key (user_id, product_id, sub_type)
 );
 alter table public.wishlist add column if not exists alerted_at timestamptz;
+-- Vitrina, "Busco": lo que pagas por esta carta (precio propio, Pro). Vacío = referencia (o tu % de Busco)
+alter table public.wishlist add column if not exists offer_price_clp integer check (offer_price_clp between 0 and 1000000000);
 
 
 -- Cartas y productos vendidos
@@ -518,7 +522,7 @@ revoke all on function public.refresh_set_stats() from public, anon, authenticat
 -- Nunca puede crearlo, borrarlo ni tocar su plan (el perfil lo crea el trigger; el plan, el sistema de pagos).
 revoke all on public.profiles from anon, authenticated;
 grant select on public.profiles to authenticated;
-grant update (display_name, currency, price_source, notify_price, notify_drops, seller_alias, seller_instagram, seller_whatsapp, showcase_pct, showcase_round) on public.profiles to authenticated;
+grant update (display_name, currency, price_source, notify_price, notify_drops, seller_alias, seller_instagram, seller_whatsapp, showcase_pct, showcase_round, want_pct) on public.profiles to authenticated;
 
 -- Tablas de sistema: nadie escribe desde la app (el actualizador usa la service key)
 revoke insert, update, delete, truncate on public.sets, public.products, public.prices, public.prices_cl,
@@ -593,6 +597,22 @@ create trigger limit_purchases before insert on public.purchases
 drop trigger if exists limit_sales on public.sales;
 create trigger limit_sales before insert on public.sales
   for each row execute function public.enforce_plan_limits();
+
+-- Vitrina, "Busco": el precio propio que pagas por una carta es de Pro
+create or replace function public.enforce_want_price() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.offer_price_clp is not null
+     and (tg_op = 'INSERT' or new.offer_price_clp is distinct from old.offer_price_clp)
+     and not public.user_is_pro(new.user_id) then
+    raise exception 'PLAN_LIMIT: Tu precio en Busco es parte de Pro';
+  end if;
+  return new;
+end $$;
+revoke all on function public.enforce_want_price() from public, anon, authenticated;
+drop trigger if exists want_price_rules on public.wishlist;
+create trigger want_price_rules before insert or update on public.wishlist
+  for each row execute function public.enforce_want_price();
 
 -- Vitrina: nunca ofreces más copias de las que tienes; el plan gratis tiene hasta free_showcase cartas en vitrina
 -- y el precio propio por carta es de Pro (al vencer Pro no se borra nada: se vuelve al precio de referencia en la app)
