@@ -31,3 +31,24 @@ jobs:
             const { count } = await db.from("collection_items").select("id", { count: "exact", head: true });
             console.log("Cartas guardadas en total:", count);
           '
+      - name: Fotos de las cartas guardadas (TCGplayer)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          node --input-type=module -e '
+            import { createClient } from "@supabase/supabase-js";
+            const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+            const { data } = await db.from("collection_items").select("product_id, showcase_qty, products(name, number, group_id)").limit(200);
+            const seen = new Set();
+            for (const r of data || []) {
+              if (seen.has(r.product_id)) continue; seen.add(r.product_id);
+              const st = [];
+              for (const s of ["200w.jpg", "400w.jpg", "in_1000x1000.jpg"]) {
+                const res = await fetch(`https://tcgplayer-cdn.tcgplayer.com/product/${r.product_id}_${s}`, { method: "HEAD" }).catch(() => null);
+                st.push(s.split(".")[0] + "=" + (res ? res.status : "x"));
+              }
+              console.log(r.product_id, r.products?.name, r.products?.number, "grupo", r.products?.group_id, r.showcase_qty > 0 ? "[vitrina]" : "", st.join(" "));
+            }
+          '
+
