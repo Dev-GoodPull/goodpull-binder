@@ -1,0 +1,59 @@
+# Activa (o quita) el plan Pro a mano en una cuenta, sin pasar por la tienda. Útil para cuentas de prueba.
+name: Plan Pro manual
+
+on:
+  workflow_dispatch:
+    inputs:
+      email:
+        description: 'Correo de la cuenta'
+        required: true
+      plan:
+        description: 'pro o free'
+        default: 'pro'
+        required: true
+      dias:
+        description: 'Días de Pro (0 = sin vencimiento)'
+        default: '0'
+        required: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: updater
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --silent
+      - name: Cambiar plan
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          EMAIL: ${{ inputs.email }}
+          PLAN: ${{ inputs.plan }}
+          DIAS: ${{ inputs.dias }}
+        run: |
+          node --input-type=module -e '
+            import { createClient } from "@supabase/supabase-js";
+            const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+            const email = process.env.EMAIL.trim().toLowerCase(), plan = process.env.PLAN.trim();
+            if (!["pro", "free"].includes(plan)) { console.error("El plan debe ser pro o free"); process.exit(1); }
+            let user = null;
+            for (let page = 1; !user; page++) {
+              const { data, error } = await db.auth.admin.listUsers({ page, perPage: 1000 });
+              if (error) { console.error(error.message); process.exit(1); }
+              user = data.users.find(u => (u.email || "").toLowerCase() === email);
+              if (data.users.length < 1000) break;
+            }
+            if (!user) { console.error("No existe una cuenta con ese correo."); process.exit(1); }
+            const dias = parseInt(process.env.DIAS, 10) || 0;
+            const until = plan === "pro" && dias > 0 ? new Date(Date.now() + dias * 864e5).toISOString() : null;
+            const { error } = await db.rpc("set_plan", { uid: user.id, new_plan: plan, until });
+            if (error) { console.error(error.message); process.exit(1); }
+            const { data: p } = await db.from("profiles").select("plan, plan_until").eq("id", user.id).single();
+            console.log("Listo. Plan:", p.plan, p.plan_until ? "hasta " + p.plan_until : "sin vencimiento");
+          '
