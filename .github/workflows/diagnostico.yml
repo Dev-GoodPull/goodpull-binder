@@ -60,7 +60,7 @@ jobs:
       - name: Puente de fotos de la versión de prueba
         run: |
           for u in https://goodpull-binder-prueba.edu2612stgo.workers.dev/img/684380_400w.jpg https://goodpull-binder-prueba.edu2612stgo.workers.dev/img/abc_400w.jpg https://goodpull-binder-prueba.edu2612stgo.workers.dev/; do
-            echo "== $u"; curl -sI -H "Origin: https://goodpull-binder-prueba.edu2612stgo.workers.dev" "$u" | grep -i -E "^HTTP|access-control|content-type" ; done
+            echo "== $u"; curl -s -D - -o /tmp/body -H "Origin: https://goodpull-binder-prueba.edu2612stgo.workers.dev" "$u"; head -c 200 /tmp/body; echo; done
       - name: Versión publicada de la app de prueba
         run: |
           B=https://goodpull-binder-prueba.edu2612stgo.workers.dev
