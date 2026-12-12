@@ -39,7 +39,13 @@ jobs:
           node --input-type=module -e '
             import { createClient } from "@supabase/supabase-js";
             const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
-            const { data } = await db.from("collection_items").select("product_id, showcase_qty, products(name, number, group_id)").limit(200);
+            const { data: items, error: e1 } = await db.from("collection_items").select("product_id, showcase_qty").limit(300);
+            if (e1) console.log("error", e1.message);
+            const ids = [...new Set((items || []).map(i => i.product_id))];
+            const { data: prods, error: e2 } = await db.from("products").select("product_id, name, number, group_id").in("product_id", ids);
+            if (e2) console.log("error", e2.message);
+            const pm = new Map((prods || []).map(p => [p.product_id, p]));
+            const data = (items || []).map(i => ({ ...i, products: pm.get(i.product_id) }));
             const seen = new Set();
             for (const r of data || []) {
               if (seen.has(r.product_id)) continue; seen.add(r.product_id);
