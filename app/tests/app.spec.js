@@ -50,6 +50,19 @@ test('agregar una carta con el + la marca como tuya', async ({ page }) => {
   await expect(page.locator('.pocket.have').first()).toBeVisible();
 });
 
+test('tocar + tres veces seguidas suma 3 al tiro y se guarda', async ({ page }) => {
+  await skipWelcome(page);
+  await page.goto('./#/set/24722');
+  await expect(page.locator('.pocket.have').first()).toBeVisible();
+  const name = await page.locator('.pocket:not(.have)').first().locator('.pocket-name').innerText();
+  const pocket = page.locator('.pocket').filter({ hasText: name.trim() }).first();
+  for (let i = 0; i < 3; i++) await pocket.locator('.plus').click();
+  await expect(pocket.locator('.qty')).toHaveText('×3');
+  await page.waitForTimeout(800);
+  await page.reload();
+  await expect(page.locator('.pocket').filter({ hasText: name.trim() }).first().locator('.qty')).toHaveText('×3');
+});
+
 test('vender una carta la saca de la colección y aparece en Ventas', async ({ page }) => {
   await skipWelcome(page);
   await page.goto('./#/set/23821');
@@ -311,8 +324,11 @@ test('escáner: Pro, con 3 escaneos de prueba en el plan gratis', async ({ page 
   await expect(page.getByRole('button', { name: /Escanear/ }).first()).toBeVisible();
   await page.waitForFunction(() => !!localStorage.getItem('goodpull-demo-v5'));
   await page.waitForLoadState('networkidle'); // la demo terminó de guardar su estado inicial
+  await page.waitForTimeout(600);
   await page.evaluate(() => { const k = 'goodpull-demo-v5'; const s = JSON.parse(localStorage.getItem(k)); s.scans = { trial: 3 }; localStorage.setItem(k, JSON.stringify(s)); });
   await page.reload();
+  await page.waitForLoadState('networkidle'); // la app terminó de leer cuántos escaneos te quedan
+  await page.waitForTimeout(600);
   await page.getByRole('button', { name: /Escanear/ }).first().click();
   await expect(page.getByRole('dialog').last()).toContainText(/escaneos de prueba/);
   await expect(page.locator('.scanner')).toHaveCount(0);

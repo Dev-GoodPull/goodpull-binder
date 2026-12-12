@@ -655,21 +655,24 @@ label input, label select, label textarea { color: var(--ink); font-weight: 500;
 .switch-row.is-on .switch-state { color: var(--accent-text); }
 
 /* Animación del logo al abrir */
-.splash { position: fixed; inset: 0; z-index: 100; background: var(--cream); display: grid; place-items: center; cursor: pointer; transition: opacity 0.28s; }
+.splash { position: fixed; inset: 0; z-index: 100; background: #121212; /* fondo oscuro fijo: el logo y el sobre siempre resaltan (modo claro u oscuro) */ display: grid; place-items: center; cursor: pointer; transition: opacity 0.28s; }
 .splash.leaving { opacity: 0; }
 .splash-stage { position: relative; width: 260px; height: 260px; display: grid; place-items: center; }
-.splash-pack { position: absolute; width: 132px; height: 162px; animation: pack-in 0.32s cubic-bezier(.2,1.4,.5,1) both; }
+.splash-pack { position: absolute; width: 132px; height: 162px; animation: pack-in 0.48s cubic-bezier(.2,1.4,.5,1) both; }
 .splash-pack img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.splash-pack-top { clip-path: inset(0 0 74% 0); animation: rip 0.34s 0.34s ease-in both; transform-origin: 80% 26%; }
-.splash-pack-body { clip-path: inset(26% 0 0 0); animation: pack-out 0.25s 0.62s ease-in both; }
+.splash-pack-top { clip-path: inset(0 0 74% 0); animation: rip 0.5s 0.55s ease-in both; transform-origin: 80% 26%; }
+.splash-pack-body { clip-path: inset(26% 0 0 0); animation: pack-out 0.38s 0.95s ease-in both; }
 .splash-star { position: absolute; width: 92px; height: 92px; fill: var(--spark); stroke: #121212; stroke-width: 5; stroke-linejoin: round;
-  animation: star 0.5s 0.42s cubic-bezier(.2,1.6,.5,1) both; }
-.splash-burst { position: absolute; width: 220px; height: 220px; border-radius: 50%; border: 6px dashed var(--orange); animation: burst 0.5s 0.42s ease-out both; }
-.splash-logo { position: absolute; animation: logo-in 0.36s 0.66s cubic-bezier(.2,1.5,.5,1) both; }
-.splash-logo .lockup-tag { animation: tag-slap 0.3s 0.86s cubic-bezier(.2,1.8,.5,1) both; }
-.splash-skip { position: absolute; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); font: 500 0.72rem/1 var(--f-mono); color: #5F584E; letter-spacing: 0.06em; text-transform: uppercase; }
+  animation: star 0.75s 0.65s cubic-bezier(.2,1.6,.5,1) both; }
+.splash-burst { position: absolute; width: 220px; height: 220px; border-radius: 50%; border: 6px dashed var(--orange); animation: burst 0.75s 0.65s ease-out both; }
+.splash-logo { position: absolute; animation: logo-in 0.5s 1.02s cubic-bezier(.2,1.5,.5,1) both; }
+.splash-logo .lockup-tag { animation: tag-slap 0.4s 1.32s cubic-bezier(.2,1.8,.5,1) both; }
+.splash-skip { position: absolute; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); font: 500 0.72rem/1 var(--f-mono); color: #B8AFA2; letter-spacing: 0.06em; text-transform: uppercase; }
 .splash.still .splash-pack, .splash.still .splash-star, .splash.still .splash-burst { display: none; }
 .splash.still .splash-logo { animation: none; }
+/* En la animación siempre va el logo para fondo oscuro */
+.splash .lockup .lockup-light { display: none !important; }
+.splash .lockup .lockup-dark { display: block !important; }
 @keyframes pack-in { from { transform: translateY(-60px) rotate(-14deg) scale(0.7); opacity: 0; } 70% { transform: translateY(4px) rotate(4deg); } to { transform: none; opacity: 1; } }
 @keyframes rip { to { transform: translate(70px, -110px) rotate(38deg); opacity: 0; } }
 @keyframes pack-out { to { transform: translateY(40px) scale(0.6); opacity: 0; } }

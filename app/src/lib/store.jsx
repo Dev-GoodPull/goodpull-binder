@@ -153,34 +153,92 @@ export function StoreProvider({ children }) {
   }, [user]);
 
   // Suma o resta copias de una carta en una versión (crea o elimina el registro). Funciona sin señal.
-  const adjust = useCallback(async (product, subType, delta, extra = {}) => {
-    if (!requireAccount('Crea tu cuenta gratis para guardar las cartas que tienes.')) return;
-    const match = x => x.product_id === product.product_id && x.sub_type === subType
-      && (x.condition || 'NM') === (extra.condition || 'NM') && (x.language || 'EN') === (extra.language || defaultLang)
-      && (x.purchase_id || null) === (extra.purchase_id || null);
-    const found = items.find(match) || (delta < 0 ? items.find(x => x.product_id === product.product_id && x.sub_type === subType) : null);
-    let row, del = null;
-    if (found) {
-      const q = (found.quantity || 0) + delta;
-      if (q <= 0) del = found.id; else { const { product: _p, ...f } = found; row = { ...f, quantity: q }; }
-    } else {
-      if (delta <= 0) return;
-      row = {
-        product_id: product.product_id, sub_type: subType, quantity: delta, condition: 'NM', language: defaultLang,
-        purchase_id: null, price_paid_clp: null, manual_price_clp: null, ...extra,
-      };
-    }
-    const offline = isOffline() || String(del || row?.id || '').startsWith('tmp-');
-    try {
-      if (offline) throw new Error('offline');
-      if (del) return await deleteItem(del);
-      return await saveItem(row);
-    } catch (e) {
-      if (!offline && !isNetworkError(e)) throw e;
-      if (del) { await offlineDelete(del); return; }
-      return offlineSave(row, product);
-    }
-  }, [items, saveItem, deleteItem, defaultLang, requireAccount, offlineSave, offlineDelete]);
+  // Es instantáneo: la pantalla cambia al tiro y el guardado sigue por detrás, en orden por cada carta
+  // (si tocas + varias veces seguidas no se pierde ninguna). Si el servidor lo rechaza, se deshace y avisa.
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const confirmedRef = useRef(new Map()); // clave → último registro guardado en el servidor (o null)
+  const lanesRef = useRef(new Map());     // clave → cola de guardados pendientes
+  const pendingRef = useRef(new Map());   // clave → cuántos guardados faltan
+  const keyOf = r => [r.product_id, r.sub_type, r.condition || 'NM', r.language || 'EN', r.purchase_id || null].join('|');
+
+  const adjust = useCallback((product, subType, delta, extra = {}) => {
+    if (!requireAccount('Crea tu cuenta gratis para guardar las cartas que tienes.')) return false;
+    const fresh = {
+      product_id: product.product_id, sub_type: subType, quantity: delta, condition: 'NM', language: defaultLang,
+      purchase_id: null, price_paid_clp: null, manual_price_clp: null, ...extra,
+    };
+    const list0 = itemsRef.current;
+    const match = x => keyOf(x) === keyOf(fresh);
+    const base = list0.find(match) || (delta < 0 ? list0.find(x => x.product_id === product.product_id && x.sub_type === subType) : null);
+    if (!base && delta <= 0) return false;
+    const key = base ? keyOf(base) : keyOf(fresh);
+    const optId = 'opt-' + key;
+    // Sin guardados pendientes, lo que se ve es lo del servidor: se toma como punto de partida
+    if (!(pendingRef.current.get(key) > 0)) confirmedRef.current.set(key, base && !String(base.id).startsWith('opt-') ? base : null);
+
+    // 1) En pantalla, al tiro
+    setItems(list => {
+      const f = list.find(x => keyOf(x) === key);
+      if (f) {
+        const q = (f.quantity || 0) + delta;
+        return q <= 0 ? list.filter(x => x !== f) : list.map(x => (x === f ? { ...x, quantity: q } : x));
+      }
+      return delta > 0 ? [...list, { ...fresh, id: optId, product, group_id: product.group_id }] : list;
+    });
+
+    // 2) En el servidor, en orden
+    pendingRef.current.set(key, (pendingRef.current.get(key) || 0) + 1);
+    const run = async () => {
+      const cur = confirmedRef.current.get(key);
+      let row = null, del = null;
+      if (cur) {
+        const q = (cur.quantity || 0) + delta;
+        if (q <= 0) del = cur.id; else { const { product: _p, ...f } = cur; row = { ...f, quantity: q }; }
+      } else if (delta > 0) row = fresh;
+      else return;
+      const left = () => { const n = (pendingRef.current.get(key) || 1) - 1; pendingRef.current.set(key, n); return n; };
+      const offline = isOffline() || String(del || row?.id || '').startsWith('tmp-');
+      try {
+        if (offline) throw new Error('offline');
+        if (del) {
+          await backend.deleteItem(del);
+          confirmedRef.current.set(key, null);
+          left();
+          return;
+        }
+        const saved = await backend.saveItem(row);
+        confirmedRef.current.set(key, saved);
+        const more = left() > 0;
+        // Si quedan toques pendientes se respeta la cantidad que ya ves; si no, queda lo del servidor
+        setItems(list => {
+          const i = list.findIndex(x => x.id === saved.id || x.id === optId || keyOf(x) === key);
+          if (i === -1) return more ? list : [...list, saved];
+          const next = [...list]; next[i] = more ? { ...saved, quantity: list[i].quantity } : saved;
+          return next;
+        });
+      } catch (e) {
+        if (offline || isNetworkError(e)) {
+          left();
+          setItems(list => list.filter(x => x.id !== optId));
+          if (del) await offlineDelete(del);
+          else confirmedRef.current.set(key, await offlineSave(row, product));
+          return;
+        }
+        // Rechazado (ej. límite del plan): se deshace lo que se mostró
+        pendingRef.current.set(key, 0);
+        confirmedRef.current.delete(key);
+        setItems(list => {
+          const rest = list.filter(x => x.id !== optId && keyOf(x) !== key);
+          return cur ? [...rest, cur] : rest;
+        });
+        notify(friendlyError(e.message));
+      }
+    };
+    const lane = (lanesRef.current.get(key) || Promise.resolve()).then(run, run);
+    lanesRef.current.set(key, lane);
+    return true;
+  }, [requireAccount, defaultLang, offlineSave, offlineDelete, notify]);
 
   const savePurchase = useCallback(async p => {
     if (!requireAccount()) throw new Error('Necesitas una cuenta');

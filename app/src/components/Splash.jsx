@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import { BrandLockup } from './ui.jsx';
 
-// Animación del logo al abrir la app (~1 segundo): el sobre se rompe, salta la estrella y se pega la etiqueta BINDER.
+// Animación del logo al abrir la app (~2 segundos, sobre fondo oscuro): el sobre se rompe, salta la estrella y se pega la etiqueta BINDER.
 // Se salta con un toque. Si el teléfono tiene "reducir movimiento", solo aparece el logo y se desvanece.
 export default function Splash({ onDone }) {
   const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
-    const t1 = setTimeout(() => setLeaving(true), reduce ? 450 : 1050);
-    const t2 = setTimeout(onDone, reduce ? 700 : 1350);
+    const t1 = setTimeout(() => setLeaving(true), reduce ? 700 : 2050);
+    const t2 = setTimeout(onDone, reduce ? 950 : 2350);
     return () => { clearTimeout(t1); clearTimeout(t2); };
   }, [onDone, reduce]);
   const skip = () => { setLeaving(true); setTimeout(onDone, 160); };
