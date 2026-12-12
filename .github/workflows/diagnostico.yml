@@ -59,11 +59,11 @@ jobs:
           '
       - name: Puente de fotos de la versión de prueba
         run: |
-          for u in https://goodpull-binder-prueba.edu2612stgo.workers.dev/img/684380_400w.jpg https://goodpull-binder-prueba.edu2612stgo.workers.dev/img/abc_400w.jpg https://goodpull-binder-prueba.edu2612stgo.workers.dev/; do
+          for u in https://goodpull-binder-prueba.edu2612stgo.workers.dev/img/684380_400w.jpg https://goodpull-binder-prueba.edu2612stgo.workers.dev/img/abc_400w.jpg https://goodpull-binder-prueba.edu2612stgo.workers.dev/ https://goodpull-binder-prueba.edu2612stgo.workers.dev/v/no-existe-xyz; do
             echo "== $u"; curl -s -D - -o /tmp/body -H "Origin: https://goodpull-binder-prueba.edu2612stgo.workers.dev" "$u"; head -c 200 /tmp/body; echo; done
       - name: Versión publicada de la app de prueba
         run: |
           B=https://goodpull-binder-prueba.edu2612stgo.workers.dev
           JS=$(curl -s $B/ | grep -o 'assets/index-[^"]*\.js' | head -1); echo "js: $JS"
-          curl -s "$B/$JS" -o app.js; echo "clave: $(grep -o 'sb_publishable_[A-Za-z0-9_-]\{10,\}' app.js | sort -u | tr '\n' ' ')"; for t in "Solo busco" "Sacar foto nítida" "Algo falló en esta pantalla" "PDF este mes"; do printf '%s: ' "$t"; grep -c "$t" app.js; done
+          curl -s "$B/$JS" -o app.js; echo "clave: $(grep -o 'sb_publishable_[A-Za-z0-9_-]\{10,\}' app.js | sort -u | tr '\n' ' ')"; for t in "Solo busco" "Activar link" "Calculadora de cambio" "Sacar foto nítida" "Algo falló en esta pantalla" "PDF este mes"; do printf '%s: ' "$t"; grep -c "$t" app.js; done
 
