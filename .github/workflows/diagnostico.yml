@@ -65,5 +65,5 @@ jobs:
         run: |
           B=https://goodpull-binder-prueba.edu2612stgo.workers.dev
           JS=$(curl -s $B/ | grep -o 'assets/index-[^"]*\.js' | head -1); echo "js: $JS"
-          curl -s "$B/$JS" -o app.js; echo "clave: $(grep -o 'sb_publishable_[A-Za-z0-9_-]*' app.js | head -1)"; for t in "Solo busco" "Sacar foto nítida" "Algo falló en esta pantalla" "PDF este mes"; do printf '%s: ' "$t"; grep -c "$t" app.js; done
+          curl -s "$B/$JS" -o app.js; echo "clave: $(grep -o 'sb_publishable_[A-Za-z0-9_-]\{10,\}' app.js | sort -u | tr '\n' ' ')"; for t in "Solo busco" "Sacar foto nítida" "Algo falló en esta pantalla" "PDF este mes"; do printf '%s: ' "$t"; grep -c "$t" app.js; done
 
