@@ -61,4 +61,9 @@ jobs:
         run: |
           for u in https://goodpull-binder-prueba.edu2612stgo.workers.dev/img/684380_400w.jpg https://goodpull-binder-prueba.edu2612stgo.workers.dev/img/abc_400w.jpg https://goodpull-binder-prueba.edu2612stgo.workers.dev/; do
             echo "== $u"; curl -sI -H "Origin: https://goodpull-binder-prueba.edu2612stgo.workers.dev" "$u" | grep -i -E "^HTTP|access-control|content-type" ; done
+      - name: Versión publicada de la app de prueba
+        run: |
+          B=https://goodpull-binder-prueba.edu2612stgo.workers.dev
+          JS=$(curl -s $B/ | grep -o 'assets/index-[^"]*\.js' | head -1); echo "js: $JS"
+          curl -s "$B/$JS" -o app.js; for t in "Solo busco" "Sacar foto nítida" "Algo falló en esta pantalla" "PDF este mes"; do printf '%s: ' "$t"; grep -c "$t" app.js; done
 
