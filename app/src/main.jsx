@@ -9,6 +9,9 @@ import '@fontsource/dm-mono/latin-400.css'
 import '@fontsource/dm-mono/latin-500.css'
 import './index.css'
 import { initMonitoring } from './lib/monitoring.js'
+import { applyTheme } from './lib/theme.js'
+
+applyTheme()
 import App from './App.jsx'
 import CrashGuard from './components/CrashGuard.jsx'
 

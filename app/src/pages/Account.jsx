@@ -8,6 +8,7 @@ import { APP_NAME, DISCLAIMER, PRO_NAME } from '../lib/brand.js';
 import { buildExport, saveFile } from '../lib/export.js';
 import { askPushPermission } from '../lib/push.js';
 import CsvImport from '../components/CsvImport.jsx';
+import { getTheme, setTheme } from '../lib/theme.js';
 
 const LANG_NAME = { EN: 'inglés', ES: 'español', JP: 'japonés', PT: 'portugués' };
 
@@ -17,6 +18,8 @@ export default function Account() {
     isPro, openPaywall, setPlan, purchases, sales, limits, scanStatus, notifyPrefs, setNotifyPrefs, requireAccount,
   } = useStore();
   const [last, setLast] = useState(null);
+  const [theme, setThemeState] = useState(getTheme);
+  const changeTheme = t => { setTheme(t); setThemeState(t); };
   const [confirm, setConfirm] = useState(false);
   const [importing, setImporting] = useState(false);
   const [feedback, setFeedback] = useState(null); // { kind, message, contact }
@@ -96,6 +99,12 @@ export default function Account() {
             Avisos de nuevos drops de nuestra marca. Máximo 3 por semana.
           </Switch>
           <p className="muted small">Si no te llegan, revisa que las notificaciones de {APP_NAME} estén permitidas en la configuración de tu teléfono.</p>
+        </Block>
+
+        <Block title="Apariencia" summary={theme === 'auto' ? 'Automático' : theme === 'dark' ? 'Oscuro' : 'Claro'}>
+          <Segmented label="Tema" value={theme} onChange={changeTheme}
+            options={[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']]} />
+          <p className="muted small">En automático, la app se pone oscura o clara igual que tu teléfono.</p>
         </Block>
 
         <Block title="Precios e idioma" summary={`${priceSource === 'cl' ? 'Chile (TCGMatch)' : 'TCGplayer'} · ${LANG_NAME[defaultLang]}`}>

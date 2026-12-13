@@ -514,3 +514,24 @@ test('vitrina: link público, imagen para Instagram y calculadora de cambio', as
   await page.getByRole('button', { name: 'Desactivar' }).click();
   await expect(page.getByRole('button', { name: 'Activar link' })).toBeVisible();
 });
+
+test('tema: automático, claro y oscuro se guardan', async ({ page }) => {
+  await skipWelcome(page);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('./#/cuenta');
+  await page.waitForLoadState('networkidle');
+  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(await bg()).toBe('rgb(242, 236, 225)');
+  await page.locator('summary', { hasText: 'Apariencia' }).click();
+  await page.getByRole('button', { name: 'Oscuro' }).click();
+  expect(await bg()).toBe('rgb(18, 18, 18)');
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  expect(await bg()).toBe('rgb(18, 18, 18)');
+  await page.locator('summary', { hasText: 'Apariencia' }).click();
+  await page.getByRole('button', { name: 'Automático' }).click();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await bg()).toBe('rgb(18, 18, 18)');
+  await page.getByRole('button', { name: 'Claro' }).click();
+  expect(await bg()).toBe('rgb(242, 236, 225)');
+});
