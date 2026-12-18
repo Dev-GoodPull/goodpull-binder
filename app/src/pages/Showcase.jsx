@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useStore } from '../lib/store.jsx';
-import { clp, subLabel } from '../lib/format.js';
+import { clp, subLabel, clPrice, tcgmatchUrl, tcgplayerUrl, usd, mainPrice } from '../lib/format.js';
 import { cardName, setTitle, variantLabel } from '../lib/catalog.js';
 import { CONFIG } from '../lib/config.js';
 import { CardFace } from '../components/CardFace.jsx';
@@ -23,7 +23,7 @@ const meta = it => [it.product.custom ? 'Producto propio' : setTitle(it.product.
 
 // Vitrina: las cartas que vendes o cambias (con tu precio) y las que buscas, para compartir en PDF
 export default function Showcase() {
-  const { items, showcase, showcasePrice, setShowcase, addToShowcase, seller, saveSeller, wishlist, priceOf, valueOf, isPro, limits, openPaywall, notify, requireAccount, pdfStatus, pdfQuota, wantPrice, setWantPrice, showcaseSnapshot, publishShowcase } = useStore();
+  const { items, showcase, showcasePrice, setShowcase, addToShowcase, seller, saveSeller, wishlist, priceOf, valueOf, isPro, limits, openPaywall, notify, requireAccount, pdfStatus, pdfQuota, wantPrice, setWantPrice, showcaseSnapshot, publishShowcase, rate } = useStore();
   const [picking, setPicking] = useState(false);
   const [selling, setSelling] = useState(null);
   const [include, setInclude] = useState('both'); // qué va en el PDF: both · offer · wants
@@ -244,7 +244,8 @@ export default function Showcase() {
                       </button>
                     )}
                   </div>
-                  {isPro && <span className="muted small">Mercado {clp(valueOf(it))}{it.showcase_price_clp == null ? ' · usando tu ajuste' : ''}</span>}
+                  <PriceRefs product={it.product} sub={it.sub_type} lang={it.language || 'EN'} rate={rate}
+                    current={it.showcase_price_clp} onUse={isPro ? v => savePrice(it, String(v)) : null} />
                 </div>
                 <div className="showcase-actions">
                   <button className="btn small" onClick={() => setSelling({ item: it, quantity: qty, price })}>Vendí</button>
@@ -277,7 +278,8 @@ export default function Showcase() {
                       <span className="mono">{clp(x.price)}</span><span className="pro-pill small-pill">PRO</span>
                     </button>
                   )}
-                  {isPro && <span className="muted small">Referencia {clp(x.ref)}</span>}
+                  <PriceRefs product={x.product} sub={x.sub} lang="EN" rate={rate}
+                    current={x.w.offer_price_clp} onUse={isPro ? v => saveWant(x, String(v)) : null} />
                 </div>
               </li>
             ))}
@@ -289,6 +291,38 @@ export default function Showcase() {
       {picking && <Picker items={items} onClose={() => setPicking(false)} add={addToShowcase} valueOf={valueOf} notify={notify} />}
       {selling && <SellSheet preset={[selling]} extra={{ fromShowcase: true }} onClose={() => setSelling(null)} />}
     </>
+  );
+}
+
+// Precios de referencia de mercado: TCGplayer (Market Price, en dólares × dólar del día) y TCGMatch (Chile, en pesos).
+// Con Pro, tocar uno lo usa como tu precio; siempre hay link para revisar el precio en la página.
+function PriceRefs({ product, sub, lang, rate, current, onUse }) {
+  if (!product || product.custom) return null;
+  const tp = (product.prices || []).find(x => x.sub_type === sub && x.market_usd != null) || mainPrice(product);
+  const tpUsd = tp?.market_usd != null ? Number(tp.market_usd) : null;
+  const tpClp = tpUsd != null ? Math.round(tpUsd * rate) : null;
+  const cl = clPrice(product, lang);
+  const tmClp = cl?.market_clp != null ? Math.round(Number(cl.market_clp)) : null;
+  const chip = (name, value, extra, href) => (
+    <span className={'ref-chip' + (current != null && value === Number(current) ? ' on' : '')}>
+      {onUse && value != null ? (
+        <button type="button" onClick={() => onUse(value)} aria-label={`Usar precio ${name}: ${clp(value)}`}>
+          <span className="ref-src">{name}</span><span className="mono">{clp(value)}</span>{extra && <span className="ref-extra">{extra}</span>}
+        </button>
+      ) : (
+        <span className="ref-static"><span className="ref-src">{name}</span><span className="mono">{value != null ? clp(value) : 'sin precio'}</span>{extra && <span className="ref-extra">{extra}</span>}</span>
+      )}
+      <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`Ver ${name}`}>↗</a>
+    </span>
+  );
+  return (
+    <div className="price-refs">
+      {chip('TCGplayer', tpClp, tpUsd != null ? usd(tpUsd) : null, tcgplayerUrl(product))}
+      {tmClp != null ? chip('TCGMatch', tmClp, null, tcgmatchUrl(product, lang)) : (
+        <a className="ref-chip ref-link" href={tcgmatchUrl(product, lang)} target="_blank" rel="noopener noreferrer"><span className="ref-src">TCGMatch</span><span>ver precio ↗</span></a>
+      )}
+      {onUse && current != null && <button type="button" className="ref-reset" onClick={() => onUse('')}>Quitar mi precio</button>}
+    </div>
   );
 }
 

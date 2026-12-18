@@ -482,7 +482,7 @@ test('vitrina: agregar repetidas de una vez, lo que pago en Busco (Pro) y PDF "s
   await expect(want).toBeVisible();
   await want.fill('4321');
   await want.press('Enter');
-  await expect(page.locator('.want-row').first()).toContainText('Referencia');
+  await expect(page.locator('.want-row').first()).toContainText('TCGplayer');
   // PDF solo con lo que busco
   await page.getByRole('button', { name: 'Solo busco' }).click();
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportar PDF' }).click()]);
@@ -534,4 +534,16 @@ test('tema: automático, claro y oscuro se guardan', async ({ page }) => {
   expect(await bg()).toBe('rgb(18, 18, 18)');
   await page.getByRole('button', { name: 'Claro' }).click();
   expect(await bg()).toBe('rgb(242, 236, 225)');
+});
+
+test('vitrina: referencias TCGplayer y TCGMatch con link en cada carta', async ({ page }) => {
+  await skipWelcome(page);
+  await page.goto('./#/mi?tab=vitrina');
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: /\+ Mis repetidas/ }).click();
+  const refs = page.locator('.showcase-row .price-refs').first();
+  await expect(refs).toContainText('TCGplayer');
+  await expect(refs).toContainText('TCGMatch');
+  await expect(refs.locator('a[href*="tcgplayer.com"]')).toHaveCount(1);
+  await expect(refs.locator('a[href*="tcgmatch.cl"]')).toHaveCount(1);
 });

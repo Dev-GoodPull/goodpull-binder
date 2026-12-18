@@ -894,3 +894,19 @@ label input, label select, label textarea { color: var(--ink); font-weight: 500;
 .trade-list li { display: flex; gap: 10px; align-items: center; padding: 6px; border-radius: 10px; }
 .trade-list li.on { background: var(--surface); outline: 2px solid var(--edge); }
 .trade-main { display: grid; gap: 2px; flex: 1; min-width: 0; }
+/* Vitrina: precios de referencia (TCGplayer / TCGMatch) */
+.price-refs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.ref-chip { display: inline-flex; align-items: stretch; border: 1.5px solid var(--edge); border-radius: 999px; background: var(--surface); font-size: 0.74rem; overflow: hidden; color: var(--ink); text-decoration: none; }
+.ref-chip > button, .ref-chip > .ref-static { display: inline-flex; gap: 5px; align-items: baseline; padding: 4px 4px 4px 9px; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.ref-chip > .ref-static { cursor: default; }
+.ref-chip > a { display: inline-flex; align-items: center; padding: 0 9px 0 5px; color: var(--accent-text); text-decoration: none; font-weight: 700; }
+.ref-chip.ref-link { gap: 5px; padding: 4px 9px; align-items: baseline; }
+.ref-chip.ref-link span:last-child { color: var(--accent-text); font-weight: 700; }
+.ref-chip.on { background: var(--spark); color: #121212; border-color: #121212; }
+.ref-chip.on > a { color: #121212; }
+.ref-src { font-weight: 800; letter-spacing: 0.02em; }
+.ref-extra { color: var(--muted); font-size: 0.68rem; }
+.ref-chip.on .ref-extra { color: #3F3A33; }
+.ref-reset { background: none; border: 0; padding: 4px 2px; font: inherit; font-size: 0.72rem; color: var(--muted); text-decoration: underline; cursor: pointer; }
+.binder-section + .binder-section { margin-top: 22px; }
+.binder-sec-head { font-family: var(--f-display); font-weight: 400; text-transform: uppercase; font-size: 1.15rem; margin: 0 0 10px; display: flex; gap: 8px; align-items: baseline; }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useStore } from '../lib/store.jsx';
 import { cardNumber, clp, fmtDate, loadPref, mainPrice, savePref } from '../lib/format.js';
-import { cardName, cardVariants, groupCards, parentNameOf, setCode, setTitle, setTitleEn, showsSpanish, subsetLabel } from '../lib/catalog.js';
+import { cardName, cardVariants, groupCards, parentNameOf, setCode, setTitle, setTitleEn, showsSpanish, subsetLabel, MASTER_EXTRAS } from '../lib/catalog.js';
 import { CardFace } from '../components/CardFace.jsx';
 import ProductSheet from '../components/ProductSheet.jsx';
 import { Chip, ChipRow, Empty, RarityDot, Ring, ScanIcon, Segmented, SetSymbol, ShareIcon } from '../components/ui.jsx';
@@ -66,6 +66,28 @@ export default function SetDetail() {
   const parent = useMemo(() => { const n = parentNameOf(set); return n ? sets.find(s => s.name === n) : null; }, [sets, set]);
   const sealed = useMemo(() => (products || []).filter(p => p.kind === 'sealed'), [products]);
 
+  // Master Set completo: subcolecciones + promos del set (se cargan solo en modo Master)
+  const extraDefs = useMemo(() => {
+    if (!set) return [];
+    const defs = subsets.map(s => ({ id: 's' + s.group_id, label: subsetLabel(s) || setTitle(s), groupId: s.group_id, set: s }));
+    for (const x of MASTER_EXTRAS[set.name] || []) {
+      const g = sets.find(s => s.name === x.group);
+      if (g) defs.push({ id: 'p' + g.group_id, label: x.label, groupId: g.group_id, set: g, match: x.match });
+    }
+    return defs;
+  }, [set, sets, subsets]);
+  const [extras, setExtras] = useState([]);
+  useEffect(() => {
+    if (mode !== 'master' || !extraDefs.length) { setExtras([]); return; }
+    let alive = true;
+    Promise.all(extraDefs.map(d => backend.getSetProducts(d.groupId).then(ps => {
+      const info = { name: d.set.name, name_es: d.set.name_es, language: d.set.language, abbreviation: d.set.abbreviation, dex: d.set.dex };
+      const list = ps.filter(p => p.kind === 'card' && (!d.match || d.match.test(p.name || ''))).map(p => ({ ...p, set: info }));
+      return { id: d.id, label: d.label, cards: groupCards(list) };
+    }).catch(() => null))).then(r => { if (alive) setExtras(r.filter(x => x && x.cards.length)); });
+    return () => { alive = false; };
+  }, [mode, extraDefs, backend]);
+
   // Cada "bolsillo" del binder: una carta (básico) o una carta+variante (master)
   const pockets = useMemo(() => {
     // Básico: una carta por número (cualquier versión cuenta). Master: cada versión es una carta aparte.
@@ -81,13 +103,13 @@ export default function SetDetail() {
             shownSub: ownedMember ? (counts.bestSub.get(ownedMember.product_id) || sub) : sub,
           };
         })
-      : cards.flatMap(c => cardVariants(c.members).map(v => ({
+      : [{ id: 'main', label: null, cards }, ...extras].flatMap(sec => sec.cards.flatMap(c => cardVariants(c.members).map(v => ({
           key: v.product.product_id + '|' + v.sub, p: v.product, members: c.members, sub: v.sub, label: v.short,
           clp: priceOf(v.product, v.sub).clp, usd: v.usd, shownProduct: v.product, shownSub: v.sub,
-          have: counts.byVariant.get(v.product.product_id + '|' + v.sub) || 0,
-        })));
+          have: counts.byVariant.get(v.product.product_id + '|' + v.sub) || 0, section: sec.label,
+        }))));
     return list;
-  }, [cards, mode, counts, priceOf]);
+  }, [cards, mode, counts, priceOf, extras]);
 
   const stats = useMemo(() => {
     const total = pockets.length, owned = pockets.filter(x => x.have > 0).length;
@@ -224,7 +246,7 @@ export default function SetDetail() {
               <p className="small">
                 {mode === 'basic'
                   ? 'Toca el + para sumar una carta, o tócala para ver todas sus versiones. En Básico cuenta una copia de cada carta.'
-                  : `En Master cada versión es una carta aparte (${pockets.length} en total: normal, reverse, holo y patrones como Poké Ball).`}
+                  : `En Master cada versión es una carta aparte (${pockets.length} en total: normal, reverse, holo y patrones como Poké Ball${extras.length ? `, más ${extras.map(e => e.label).join(' y ')}` : ''}).`}
               </p>
               <button className="link small" onClick={hideHint}>Entendido</button>
             </div>
@@ -232,8 +254,7 @@ export default function SetDetail() {
           {visible.length === 0 ? (
             <Empty title={show === 'miss' ? '¡Set completo!' : 'Nada por aquí'}>{show === 'have' ? 'Aún no tienes cartas de esta colección.' : ''}</Empty>
           ) : (
-            <div className="binder">
-              {visible.map(pk => (
+            <BinderSections pockets={visible} grouped={mode === 'master' && sort === 'num' && extras.length > 0} render={pk => (
                 <div key={pk.key} className={'pocket' + (pk.have ? ' have' : '') + (pop === pk.key ? ' popped' : '')} onClick={() => setOpen({ product: pk.members[0], members: pk.members })}
                   role="button" tabIndex={0} onKeyDown={e => e.key === 'Enter' && setOpen({ product: pk.members[0], members: pk.members })}
                   aria-label={`${cardName(pk.p)} ${pk.p.number || ''}${pk.label ? ' ' + pk.label : ''}${pk.have ? `, tienes ${pk.have}` : ', te falta'}`}>
@@ -250,8 +271,7 @@ export default function SetDetail() {
                   {mode === 'basic' && pk.versions > 1 && <span className="vcount" title="Versiones de esta carta">{pk.versions} versiones</span>}
                   <button className="plus" onClick={e => quickAdd(pk, e)} aria-label={`Agregar ${pk.p.name}`}>+</button>
                 </div>
-              ))}
-            </div>
+              )} />
           )}
         </>
       )}
@@ -280,4 +300,20 @@ export default function SetDetail() {
       {open && <ProductSheet key={open.product.product_id} product={open.product} members={open.members} onClose={() => setOpen(null)} />}
     </main>
   );
+}
+
+// En Master, el binder se separa por secciones (set principal, subcolecciones y promos)
+function BinderSections({ pockets, grouped, render }) {
+  if (!grouped) return <div className="binder">{pockets.map(render)}</div>;
+  const secs = [];
+  for (const pk of pockets) {
+    const last = secs[secs.length - 1];
+    if (last && last.label === (pk.section || null)) last.list.push(pk); else secs.push({ label: pk.section || null, list: [pk] });
+  }
+  return secs.map(sec => (
+    <section key={sec.label || 'main'} className="binder-section">
+      {sec.label && <h3 className="binder-sec-head">{sec.label} <span className="muted small">{sec.list.filter(x => x.have).length} de {sec.list.length}</span></h3>}
+      <div className="binder">{sec.list.map(render)}</div>
+    </section>
+  ));
 }

@@ -83,6 +83,12 @@ export function parentNameOf(set) {
   const n = set?.name || '';
   return SUBSET.test(n) ? n.replace(SUBSET, '').trim() : null;
 }
+// Master Set completo: además de las subcolecciones (Classic Collection, Trainer Gallery…),
+// algunos sets suman promos que vienen en otro grupo del catálogo.
+export const MASTER_EXTRAS = {
+  'ME: 30th Celebration': [{ group: 'ME: Mega Evolution Promo', match: /\(30th Celebration\)/i, label: 'Promos 30 aniversario' }],
+};
+
 export const SUBSET_ES = {
   'trainer gallery': 'Galería de Entrenadores', 'galarian gallery': 'Galería de Galar', 'shiny vault': 'Bóveda Variocolor',
   'classic collection': 'Colección Clásica', 'radiant collection': 'Colección Radiante',
